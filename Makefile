@@ -5,17 +5,32 @@ export GOFLAGS := -mod=readonly
 # Tool versions, pinned so every run uses the same tool.
 GO_ARCH_LINT_VERSION := v1.19.3
 
-check: arch test smoke
+check: arch lint test smoke
 
 arch:
 	cd scanner && go run github.com/fe3dback/go-arch-lint@$(GO_ARCH_LINT_VERSION) check
 
-test:
-	test -z "$$(gofmt -l scanner/*.go)" || { gofmt -l scanner/*.go; exit 1; }
+# Install the TypeScript compiler and the dev tools that scanner/typescript/package.json
+# pins, exactly as its bun.lock records them.
+install-ts:
 	cd scanner/typescript && bun install --frozen-lockfile --silent
-	cd scanner && go vet ./...
+
+# TypeScript code quality: types, the linter and the formatter. Each runs from
+# scanner/typescript. scanner/testdata holds the scanner's own inputs, so it stays
+# outside.
+lint: install-ts
+	cd scanner/typescript && ./node_modules/.bin/tsc --noEmit
+	cd scanner/typescript && ./node_modules/.bin/eslint .
+	cd scanner/typescript && ./node_modules/.bin/prettier --check .
+
+# node_modules under scanner/typescript is generated and may hold Go sources,
+# so go vet and go test skip it, matching the go-arch-lint exclude.
+test: install-ts
+	test -z "$$(gofmt -l scanner/*.go)" || { gofmt -l scanner/*.go; exit 1; }
+	cd scanner && go vet $$(go list ./... | grep -v '/node_modules/')
 	@log=$$(mktemp) && trap 'rm -f "$$log"' EXIT; \
-	status=0; (cd scanner && go test -v -count=1 -timeout 2m ./...) >"$$log" 2>&1 || status=$$?; \
+	pkgs=$$(cd scanner && go list ./... | grep -v '/node_modules/'); \
+	status=0; (cd scanner && go test -v -count=1 -timeout 2m $$pkgs) >"$$log" 2>&1 || status=$$?; \
 	cat "$$log"; \
 	awk '/^func Test/ { name=$$2; sub(/\(.*/, "", name); file[name]=FILENAME } \
 		$$1 == "---" && $$2 ~ /^(PASS|FAIL|SKIP):$$/ { \
@@ -31,9 +46,12 @@ test:
 
 smoke:
 	@dir=$$(mktemp -d) && trap 'rm -rf "$$dir"' EXIT && cp -R scanner/testdata/mixed/. "$$dir/project" && \
-	export XDG_CACHE_HOME="$$dir/cache" && cd "$$dir/project" && git init -q && "$(CURDIR)/bin/smells" baseline && mv .smells.candidate.json .smells.json && git add -A && \
+	export XDG_CACHE_HOME="$$dir/cache" && cd "$$dir/project" && git init -q && "$(CURDIR)/bin/smells" baseline && \
+	got=$$(find "$$dir/cache/code-smells" -maxdepth 4 -type d -name node_modules | while read -r nm; do ls -A "$$nm"; done | grep -v '^\.bin$$' | sort) && \
+	test "$$got" = "typescript" || { echo "the user install holds [$$got], want only typescript" >&2; exit 1; } && \
+	mv .smells.candidate.json .smells.json && git add -A && \
 	git -c user.name=smoke -c user.email=smoke@users.noreply.github.com commit -qm fixture && \
 	git update-ref refs/remotes/origin/main HEAD && git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main && \
 	"$(CURDIR)/bin/smells" check
 
-.PHONY: check arch test smoke
+.PHONY: check arch lint install-ts test smoke

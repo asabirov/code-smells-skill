@@ -63,10 +63,10 @@ Then ask your agent, for example: "Add a smell baseline to this repository and r
 | --- | --- |
 | Node.js 22.20 or newer, npm and Git | Installing the skill. Git also lets the check compare with the default branch. |
 | Go 1.26 or newer | Building the scanner on the first run. An older Go downloads the 1.26.5 toolchain. |
-| Bun | Measuring TypeScript, and running this repository's tests |
-| Network access, once | Fetching the Go modules and the TypeScript compiler on the first build |
+| Bun | Measuring TypeScript, running this repository's tests, and running its TypeScript lint (tsc, ESLint, Prettier) |
+| Network access, once | Fetching the Go modules, the TypeScript compiler and the TypeScript lint tools on the first build |
 
-The scanner compiles in gocognit v1.2.0 (Go complexity), dupl v1.0.0 (Go duplication) and golang.org/x/tools v0.23.0. It uses the TypeScript compiler 5.9.3.
+The scanner compiles in gocognit v1.2.0 (Go complexity), dupl v1.0.0 (Go duplication) and golang.org/x/tools v0.23.0. It uses the TypeScript compiler 5.9.3. Its own TypeScript code is checked with ESLint 10.16.0, typescript-eslint 8.74.0, eslint-plugin-eslint-comments 4.8.1 and Prettier 3.10.1, pinned in `scanner/typescript/package.json`.
 
 ## Use
 
@@ -104,7 +104,9 @@ smell-check smell-report smell-baseline:
 make check
 ```
 
-This runs the architecture check (`make arch`), the scanner's tests, and a smoke test of `bin/smells` on a copy of a fixture project. It needs Go and Bun. [AGENTS.md](AGENTS.md) gives the time budget. Run it locally before you open a pull request. GitHub does not run it.
+This runs the architecture check (`make arch`), the TypeScript lint (`make lint`: tsc, ESLint and Prettier on `scanner/typescript`), the scanner's tests and a smoke test of `bin/smells` on a copy of a fixture project. It needs Go and Bun. [AGENTS.md](AGENTS.md) gives the time budget. Run it locally before you open a pull request. GitHub does not run it.
+
+The lint tools are dev dependencies of `scanner/typescript/package.json`. `bin/smells` installs that package with `--production`, so a user's cache holds only the TypeScript compiler, not the lint tools.
 
 ## What is measured
 

@@ -10,9 +10,12 @@ version: 3
 workdir: .
 
 # scanner/testdata holds fixture projects that are scanner inputs, not scanner
-# code. They stay as they are, and go-arch-lint excludes them.
+# code. scanner/typescript/node_modules holds generated TypeScript dependencies,
+# which include Go sources, not scanner code. Both stay as they are, and
+# go-arch-lint excludes them.
 exclude:
   - testdata
+  - typescript/node_modules
 
 components:
   main:
