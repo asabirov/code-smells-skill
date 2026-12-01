@@ -102,11 +102,14 @@ smell-check smell-report smell-baseline:
 
 ```sh
 make check
+make bench-check
 ```
 
 This runs the architecture check (`make arch`), the TypeScript lint (`make lint`: tsc, ESLint and Prettier on `scanner/typescript`), the scanner's tests and a smoke test of `bin/smells` on a copy of a fixture project. It needs Go and Bun. [AGENTS.md](AGENTS.md) gives the time budget. Run it locally before you open a pull request. GitHub does not run it.
 
 The lint tools are dev dependencies of `scanner/typescript/package.json`. `bin/smells` installs that package with `--production`, so a user's cache holds only the TypeScript compiler, not the lint tools.
+
+`make bench-check` is the speed gate and is not part of `make check`. It runs `BenchmarkScan` on the merge base and on HEAD with `-benchtime=1s`, compares the two with benchstat, and fails when the scan is more than 10% slower with p < 0.05. Run it when you change the scanner's hot path.
 
 ## What is measured
 

@@ -17,6 +17,10 @@ tsc, ESLint and Prettier on `scanner/typescript`), the scanner's tests (`make
 test`, which needs Go and Bun) and a smoke test of `bin/smells` on a copy of
 the fixture project (`make smoke`).
 
+`make bench-check` is the speed gate and is not part of `make check`. It runs
+the scan benchmark on the merge base and on HEAD and fails on a slowdown over
+10% at p < 0.05. Run it when you change the scanner's hot path.
+
 ## Test the function, not the process
 
 One test per entry point proves the command line is wired. Every other
