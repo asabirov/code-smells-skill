@@ -24,7 +24,7 @@ func scanGo(s *Scan, r *Rules, paths []string, graph map[string]map[string]bool)
 	if len(paths) == 0 {
 		return fmt.Errorf("found no Go files to measure, but %s lists go; check files.include and files.exclude", baselinePath)
 	}
-	module, err := modulePath()
+	module, err := modulePath(paths)
 	if err != nil {
 		return err
 	}
@@ -140,8 +140,48 @@ func goImports(graph map[string]map[string]bool, p string, f *ast.File, module s
 	}
 }
 
-func modulePath() (string, error) {
-	src, err := os.ReadFile("go.mod")
+// modulePath names the Go module that owns the measured files. Most repositories keep
+// go.mod at the root; one whose module sits below the root, such as this skill's
+// scanner/go.mod, keeps it next to its files. A scan spans one module, so every file
+// must agree.
+func modulePath(paths []string) (string, error) {
+	if module, err := readModule("go.mod"); err == nil {
+		return module, nil
+	}
+	module := ""
+	for _, p := range paths {
+		m, err := goModFor(p)
+		if err != nil {
+			return "", err
+		}
+		if module != "" && m != module {
+			return "", fmt.Errorf("the measured Go files span more than one module: %s and %s", module, m)
+		}
+		module = m
+	}
+	return module, nil
+}
+
+// goModFor walks up from p's directory to find the go.mod that owns p.
+func goModFor(p string) (string, error) {
+	dir := path.Dir(p)
+	for {
+		name := path.Join(dir, "go.mod")
+		if m, err := readModule(name); err == nil {
+			return m, nil
+		}
+		parent := path.Dir(dir)
+		if parent == dir {
+			return "", fmt.Errorf("found no go.mod for %s", p)
+		}
+		dir = parent
+	}
+}
+
+// readModule returns the module path that a go.mod declares.
+func readModule(name string) (string, error) {
+	//nolint:gosec // name is the root go.mod or one next to a measured file, never user input
+	src, err := os.ReadFile(name)
 	if err != nil {
 		return "", err
 	}
@@ -150,7 +190,7 @@ func modulePath() (string, error) {
 			return strings.TrimSpace(m), nil
 		}
 	}
-	return "", fmt.Errorf("go.mod does not name a module")
+	return "", fmt.Errorf("%s does not name a module", name)
 }
 
 // goDuplicates finds dupl's syntax clones of at least dupTokens tokens across all Go

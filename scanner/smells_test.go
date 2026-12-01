@@ -187,6 +187,49 @@ func TestUnparsableFileFails(t *testing.T) {
 	mustFail(t, map[string]string{"a.ts": "export function broken( {\n"}, "a.ts")
 }
 
+// TestScanGoModuleInSubdirectory measures Go files whose module sits below the
+// repository root, as this skill's own scanner/go.mod does. The scanner must find the
+// go.mod next to the files, not only at the root, and use its module path to record
+// local imports.
+func TestScanGoModuleInSubdirectory(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if err := os.MkdirAll("sub", 0o750); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join("sub", "go.mod"), "module example.com/sub\n\ngo 1.26\n")
+	write(t, filepath.Join("sub", "a.go"), "package main\n\nimport \"example.com/sub/lib\"\n\nfunc F() { lib.G() }\n")
+	s := newScan()
+	rules := defaultBaseline().Files
+	if err := rules.compile(); err != nil {
+		t.Fatal(err)
+	}
+	graph := map[string]map[string]bool{}
+	if err := scanGo(s, &rules, []string{"sub/a.go"}, graph); err != nil {
+		t.Fatalf("scanGo with a subdirectory go.mod: %v", err)
+	}
+	if !graph["sub"]["lib"] {
+		t.Fatalf("the local import of example.com/sub/lib was not recorded: %v", graph)
+	}
+}
+
+// TestScanGoWithoutModuleFails names the file whose go.mod cannot be found, so a
+// repository that lists go but has no go.mod fails with a clear error.
+func TestScanGoWithoutModuleFails(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	write(t, "a.go", "package main\n\nfunc F() {}\n")
+	s := newScan()
+	rules := defaultBaseline().Files
+	if err := rules.compile(); err != nil {
+		t.Fatal(err)
+	}
+	err := scanGo(s, &rules, []string{"a.go"}, map[string]map[string]bool{})
+	if err == nil || !strings.Contains(err.Error(), "found no go.mod for a.go") {
+		t.Fatalf("scanGo without a go.mod: %v", err)
+	}
+}
+
 // repeat builds a function body of n copies of a statement.
 func repeat(stmt string, n int) string {
 	return strings.Repeat("\t"+stmt+"\n", n)
