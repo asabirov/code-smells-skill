@@ -11,8 +11,13 @@ BENCHSTAT_VERSION := v0.0.0-20261117185222-4febdb082b2c
 OSV_SCANNER_VERSION := v2.7.1
 GITLEAKS_VERSION := v8.30.1
 ZIZMOR_VERSION := 1.33.1
+# Tool versions for the dead-code and coverage gates, pinned the same way.
+DEADCODE_VERSION := v0.53.0
+GO_TEST_COVERAGE_VERSION := v2.23.1
+# The Go coverage floor is the measured total rounded down: 78.8% of statements.
+COVERAGE_FLOOR := 78
 
-check: arch lint go-lint smell-check test smoke vuln-check secrets-check actions-check
+check: arch lint go-lint smell-check test ts-arch ts-deadcode-check ts-coverage-check deadcode-check coverage-check smoke vuln-check secrets-check actions-check
 
 # The speed gate: run the scan benchmark on the merge base and HEAD and fail
 # when it is more than 10% slower with p < 0.05. It is not part of check.
@@ -47,12 +52,14 @@ go-lint:
 	cd scanner && go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run ./...
 
 # node_modules under scanner/typescript is generated and may hold Go sources,
-# so go vet and go test skip it, matching the go-arch-lint exclude.
+# so go vet and go test skip it, matching the go-arch-lint exclude. The single
+# `go test` run adds -race and -coverprofile: coverage-check reads that profile,
+# so the tests, the race check and the coverage cost one run, not three.
 test: install-ts
 	cd scanner && go vet $$(go list ./... | grep -v '/node_modules/')
 	@log=$$(mktemp) && trap 'rm -f "$$log"' EXIT; \
 	pkgs=$$(cd scanner && go list ./... | grep -v '/node_modules/'); \
-	status=0; (cd scanner && go test -v -count=1 -timeout 2m $$pkgs) >"$$log" 2>&1 || status=$$?; \
+	status=0; (cd scanner && go test -v -count=1 -timeout 2m -race -coverprofile=cover.out $$pkgs) >"$$log" 2>&1 || status=$$?; \
 	cat "$$log"; \
 	awk '/^func Test/ { name=$$2; sub(/\(.*/, "", name); file[name]=FILENAME } \
 		$$1 == "---" && $$2 ~ /^(PASS|FAIL|SKIP):$$/ { \
@@ -65,6 +72,35 @@ test: install-ts
 	awk '$$1 != section { section=$$1; print "Slowest 10 " tolower(section) " (seconds):" } \
 		++count[$$1] <= 10 { printf "  %.2f %s\n", $$2, $$3 }' || echo 'Timing report unavailable'; \
 	exit $$status
+
+# TypeScript architecture: the import graph has no cycles, no orphans except the
+# entries, and ts-scan.ts imports only typescript and node built-ins.
+ts-arch: install-ts
+	cd scanner/typescript && ./node_modules/.bin/dependency-cruiser .
+
+# TypeScript dead code: knip names in knip.jsonc the entries that only the Go
+# scanner and the Makefile run, which knip cannot see.
+ts-deadcode-check: install-ts
+	cd scanner/typescript && ./node_modules/.bin/knip
+
+# TypeScript coverage: bun test with the per-file floor in bunfig.toml.
+ts-coverage-check: install-ts
+	cd scanner/typescript && bun test --coverage
+
+# Go dead code: deadcode reports unreachable functions and exits 0 even when it
+# prints them, so the wrapper fails the target on any output. It scans the same
+# package list as test, so the generated node_modules sources stay outside.
+deadcode-check:
+	@cd scanner && out="$$(go run golang.org/x/tools/cmd/deadcode@$(DEADCODE_VERSION) $$(go list ./... | grep -v '/node_modules/'))"; \
+	status=$$?; \
+	if [ $$status -ne 0 ]; then exit $$status; fi; \
+	if [ -n "$$out" ]; then echo "deadcode found unreachable code:" >&2; echo "$$out" >&2; exit 1; fi
+
+# Go coverage: reads the profile that the single test run above wrote, and fails
+# when the total drops below the measured floor.
+coverage-check: test
+	cd scanner && go run github.com/vladopajic/go-test-coverage/v2@$(GO_TEST_COVERAGE_VERSION) --profile=cover.out --threshold-total=$(COVERAGE_FLOOR)
+	rm -f scanner/cover.out
 
 # Known vulnerabilities: osv-scanner reads the Go module (scanner/go.mod, with
 # its companion scanner/go.sum) and the TypeScript lockfile (scanner/typescript/
@@ -102,4 +138,4 @@ smoke:
 	git update-ref refs/remotes/origin/main HEAD && git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main && \
 	"$(CURDIR)/bin/smells" check
 
-.PHONY: check arch lint go-lint smell-check install-ts bench-check test smoke vuln-check secrets-check actions-check
+.PHONY: check arch lint go-lint smell-check install-ts bench-check test ts-arch ts-deadcode-check ts-coverage-check deadcode-check coverage-check smoke vuln-check secrets-check actions-check

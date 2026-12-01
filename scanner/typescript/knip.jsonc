@@ -1,0 +1,18 @@
+{
+  "$schema": "https://unpkg.com/knip@6.49.0/schema.json",
+  // knip reads only JavaScript and TypeScript; it cannot see the Go scanner or
+  // the Makefile. Each entry below is a file that only those two places use, so
+  // knip would report it as unused without this config.
+  //
+  // - ts-scan.ts is the scanner's TypeScript entry: scanner/typescript.go runs
+  //   `bun ts-scan.ts <project>` with the file list on stdin. No import reaches
+  //   it, so knip reports it as an unused file.
+  // - ts-scan.test.ts is the entry of `bun test`, named in `make ts-coverage-check`.
+  //
+  // dependency-cruiser and prettier run from the Makefile (`make ts-arch` and
+  // `make lint`). knip sees dependency-cruiser through its own config file
+  // .dependency-cruiser.mjs, but prettier has no config file here, so knip
+  // reports it as an unused dependency; the ignoreDependencies entry names it.
+  "entry": ["ts-scan.ts", "ts-scan.test.ts"],
+  "ignoreDependencies": ["prettier"],
+}
