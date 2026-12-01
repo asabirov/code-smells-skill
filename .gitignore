@@ -1,3 +1,4 @@
 docs/superpowers/
 .smells.candidate.json
 node_modules/
+cover.out

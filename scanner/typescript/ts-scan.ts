@@ -27,40 +27,37 @@ const LOGICAL = new Set([
   K.QuestionQuestionToken,
 ]);
 
-interface Fn {
+export interface Fn {
   name: string;
   lines: number;
   complexity: number;
 }
 
-interface Token {
+export interface Token {
   text: string;
   line: number;
   last: number;
 }
 
-// Bun starts outside the project, so the project's bunfig.toml and .env are not loaded.
-const root = process.argv[2];
-if (root === undefined) {
-  process.stderr.write("usage: ts-scan.ts <project-dir>\n");
-  process.exit(2);
+export interface MeasuredFile {
+  file: string;
+  lines: number;
+  functions: Fn[];
+  imports: string[];
+  tokens: Token[];
 }
-process.chdir(root);
-const paths = JSON.parse(await Bun.stdin.text()) as string[];
-const known = new Set(paths);
-const syntaxErrors: string[] = [];
 
-function physicalLines(raw: string): number {
+export function physicalLines(raw: string): number {
   return raw.split("\n").length - (raw.endsWith("\n") ? 1 : 0);
 }
 
-function lineOf(s: ts.SourceFile, pos: number): number {
+export function lineOf(s: ts.SourceFile, pos: number): number {
   return s.getLineAndCharacterOfPosition(pos).line + 1;
 }
 
 // A callback is named after the call it is passed to, plus the call's first string
 // argument when it has one: test("sends"), addEventListener("click").
-function calleeName(
+export function calleeName(
   call: ts.CallExpression | ts.NewExpression,
   s: ts.SourceFile,
 ): string {
@@ -74,7 +71,7 @@ function calleeName(
     : name;
 }
 
-function nameOf(n: ts.SignatureDeclaration, s: ts.SourceFile): string {
+export function nameOf(n: ts.SignatureDeclaration, s: ts.SourceFile): string {
   if (ts.isConstructorDeclaration(n)) return "constructor";
   if (n.name) return n.name.getText(s);
   let p = n.parent;
@@ -93,7 +90,7 @@ function nameOf(n: ts.SignatureDeclaration, s: ts.SourceFile): string {
 }
 
 // Branches in the function itself; nested functions are measured on their own.
-function complexity(fn: ts.Node): number {
+export function complexity(fn: ts.Node): number {
   let n = 1;
   const count = (x: ts.Node) => {
     if (x !== fn && ts.isFunctionLike(x)) return;
@@ -105,7 +102,11 @@ function complexity(fn: ts.Node): number {
   return n;
 }
 
-function resolveImport(file: string, spec: string): string | undefined {
+export function resolveImport(
+  file: string,
+  spec: string,
+  known: Set<string>,
+): string | undefined {
   if (!spec.startsWith(".")) return undefined;
   const base = join(dirname(file), spec);
   return [
@@ -117,7 +118,11 @@ function resolveImport(file: string, spec: string): string | undefined {
   ].find((c) => known.has(c));
 }
 
-function measure(file: string) {
+export function measure(
+  file: string,
+  known: Set<string>,
+  syntaxErrors: string[],
+): MeasuredFile {
   const raw = readFileSync(file, "utf8");
   const s = ts.createSourceFile(file, raw, ts.ScriptTarget.Latest, true);
   // The parser recovers from syntax errors; its diagnostics are the only sign of them.
@@ -151,7 +156,7 @@ function measure(file: string) {
       functions.push({ name: scope, lines, complexity: complexity(n) });
     }
     if (ts.isImportDeclaration(n) && ts.isStringLiteral(n.moduleSpecifier)) {
-      const target = resolveImport(file, n.moduleSpecifier.text);
+      const target = resolveImport(file, n.moduleSpecifier.text, known);
       if (target) imports.add(target);
     }
     ts.forEachChild(n, (c) => {
@@ -171,7 +176,7 @@ function measure(file: string) {
 // The leaves of the parsed tree, in order. The parser knows where a template literal
 // ends, which a raw token scanner does not after a substitution. Doc comments are nodes
 // in the tree, not code, so they are skipped.
-function tokens(s: ts.SourceFile): Token[] {
+export function tokens(s: ts.SourceFile): Token[] {
   const out: Token[] = [];
   const walk = (n: ts.Node) => {
     if (n.kind >= K.FirstJSDocNode && n.kind <= K.LastJSDocNode) return;
@@ -191,7 +196,7 @@ function tokens(s: ts.SourceFile): Token[] {
 
 // A span is one run of WINDOW tokens: its file, its first and last line, and the
 // window's hash.
-type Span = [string, number, number, bigint];
+export type Span = [string, number, number, bigint];
 
 // collectWindows maps each run of WINDOW tokens to the spans that hold it. One span per
 // window, whatever file it is in, so an identical run in two files shares a key.
@@ -223,7 +228,7 @@ function collectWindows(files: { file: string; tokens: Token[] }[]): {
 // Lines of each file inside a run of WINDOW tokens that appears more than once, and the
 // groups those runs form. Overlapping repeated windows in a file join one copy, and
 // copies of the same windows join one group, named by a hash of the group's windows.
-function duplicates(files: { file: string; tokens: Token[] }[]): {
+export function duplicates(files: { file: string; tokens: Token[] }[]): {
   duplicates: Record<string, number>;
   groups: { hash: string; files: string[]; copies: number }[];
 } {
@@ -295,21 +300,37 @@ function coverGroups(
   };
 }
 
-const measured = paths.map(measure);
-if (syntaxErrors.length > 0) {
-  process.stderr.write(
-    `cannot measure files with syntax errors:\n${syntaxErrors.join("\n")}\n`,
-  );
-  process.exit(1);
+async function main(): Promise<void> {
+  // Bun starts outside the project, so the project's bunfig.toml and .env are not loaded.
+  const root = process.argv[2];
+  if (root === undefined) {
+    process.stderr.write("usage: ts-scan.ts <project-dir>\n");
+    process.exit(2);
+  }
+  process.chdir(root);
+  const paths = JSON.parse(await Bun.stdin.text()) as string[];
+  const known = new Set(paths);
+  const syntaxErrors: string[] = [];
+  const measured = paths.map((p) => measure(p, known, syntaxErrors));
+  if (syntaxErrors.length > 0) {
+    process.stderr.write(
+      `cannot measure files with syntax errors:\n${syntaxErrors.join("\n")}\n`,
+    );
+    process.exit(1);
+  }
+  const result = {
+    typescript: ts.version,
+    files: measured.map(({ file, lines, functions, imports }) => ({
+      file,
+      lines,
+      functions,
+      imports,
+    })),
+    ...duplicates(measured),
+  };
+  process.stdout.write(JSON.stringify(result));
 }
-const result = {
-  typescript: ts.version,
-  files: measured.map(({ file, lines, functions, imports }) => ({
-    file,
-    lines,
-    functions,
-    imports,
-  })),
-  ...duplicates(measured),
-};
-process.stdout.write(JSON.stringify(result));
+
+if (import.meta.main) {
+  await main();
+}
