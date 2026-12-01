@@ -12,7 +12,7 @@ OSV_SCANNER_VERSION := v2.7.1
 GITLEAKS_VERSION := v8.30.1
 ZIZMOR_VERSION := 1.33.1
 
-check: arch lint go-lint test smoke vuln-check secrets-check actions-check
+check: arch lint go-lint smell-check test smoke vuln-check secrets-check actions-check
 
 # The speed gate: run the scan benchmark on the merge base and HEAD and fail
 # when it is more than 10% slower with p < 0.05. It is not part of check.
@@ -21,6 +21,12 @@ bench-check:
 
 arch:
 	cd scanner && go run github.com/fe3dback/go-arch-lint@$(GO_ARCH_LINT_VERSION) check
+
+# Size and complexity: this repository measures itself with its own scanner, from this
+# checkout, against the limits in .smells.json. scanner/testdata holds scanner inputs
+# and stays outside.
+smell-check:
+	"$(CURDIR)/bin/smells" check
 
 # Install the TypeScript compiler and the dev tools that scanner/typescript/package.json
 # pins, exactly as its bun.lock records them.
@@ -96,4 +102,4 @@ smoke:
 	git update-ref refs/remotes/origin/main HEAD && git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main && \
 	"$(CURDIR)/bin/smells" check
 
-.PHONY: check arch lint go-lint install-ts bench-check test smoke vuln-check secrets-check actions-check
+.PHONY: check arch lint go-lint smell-check install-ts bench-check test smoke vuln-check secrets-check actions-check

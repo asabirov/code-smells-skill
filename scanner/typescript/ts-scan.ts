@@ -189,13 +189,18 @@ function tokens(s: ts.SourceFile): Token[] {
   return out;
 }
 
-// Lines of each file inside a run of WINDOW tokens that appears more than once, and the
-// groups those runs form. Overlapping repeated windows in a file join one copy, and
-// copies of the same windows join one group, named by a hash of the group's windows.
-function duplicates(files: { file: string; tokens: Token[] }[]) {
+// A span is one run of WINDOW tokens: its file, its first and last line, and the
+// window's hash.
+type Span = [string, number, number, bigint];
+
+// collectWindows maps each run of WINDOW tokens to the spans that hold it. One span per
+// window, whatever file it is in, so an identical run in two files shares a key.
+function collectWindows(files: { file: string; tokens: Token[] }[]): {
+  windows: Map<bigint, number[]>;
+  spans: Span[];
+} {
   const windows = new Map<bigint, number[]>();
-  // One span per window. It holds the file, the first and last line, and the window hash.
-  const spans: [string, number, number, bigint][] = [];
+  const spans: Span[] = [];
   for (const { file, tokens } of files) {
     for (let i = 0; i + WINDOW <= tokens.length; i++) {
       const key = Bun.hash(
@@ -212,8 +217,19 @@ function duplicates(files: { file: string; tokens: Token[] }[]) {
       spans.push([file, first.line, last.line, key]);
     }
   }
+  return { windows, spans };
+}
+
+// Lines of each file inside a run of WINDOW tokens that appears more than once, and the
+// groups those runs form. Overlapping repeated windows in a file join one copy, and
+// copies of the same windows join one group, named by a hash of the group's windows.
+function duplicates(files: { file: string; tokens: Token[] }[]): {
+  duplicates: Record<string, number>;
+  groups: { hash: string; files: string[]; copies: number }[];
+} {
+  const { windows, spans } = collectWindows(files);
   // span returns window i. The loops keep i in range, and the check states that fact.
-  const span = (i: number): [string, number, number, bigint] => {
+  const span = (i: number): Span => {
     const w = spans[i];
     if (w === undefined) throw new Error(`no token window at ${String(i)}`);
     return w;
@@ -234,6 +250,20 @@ function duplicates(files: { file: string; tokens: Token[] }[]) {
     if (span(i)[0] === span(i - 1)[0] && repeated(i) && repeated(i - 1))
       parent[root(i)] = root(i - 1);
   }
+  return coverGroups(spans, span, repeated, root);
+}
+
+// coverGroups counts the lines each file holds inside a repeated window, and builds the
+// groups of spans that repeat together.
+function coverGroups(
+  spans: Span[],
+  span: (i: number) => Span,
+  repeated: (i: number) => boolean,
+  root: (i: number) => number,
+): {
+  duplicates: Record<string, number>;
+  groups: { hash: string; files: string[]; copies: number }[];
+} {
   const covered = new Map<string, Set<number>>();
   const groups = new Map<
     number,

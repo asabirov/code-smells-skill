@@ -81,6 +81,7 @@ bin/smells check                           # fails if anything grew
 
 - The first run builds the scanner in `~/.cache/code-smells/<build>/`, where `<build>` is a hash of the scanner's source. Later runs work offline.
 - Bun starts in the skill's folder, so a project's `bunfig.toml` or `.env` never loads and cannot run code during a review.
+- The scanner finds the Go module by its `go.mod`: at the repository root normally, or next to the measured Go files when the module sits in a subdirectory.
 - The check compares the branch's `.smells.json` with the one on the default branch, which git records as `origin/HEAD`. If `origin/HEAD` is not set, the check fails and says to run `git remote set-head origin --auto`.
 - When a new skill version measures differently, `check` fails until the repository re-measures. `SKILL.md` gives the steps and the rule, and lists every command.
 
@@ -106,7 +107,9 @@ make check
 make bench-check
 ```
 
-This runs the architecture check (`make arch`), the TypeScript lint (`make lint`: tsc, ESLint and Prettier on `scanner/typescript`), the Go lint (`make go-lint`, golangci-lint with `scanner/.golangci.yml`), the scanner's tests, a smoke test of `bin/smells` on a copy of a fixture project, the dependency check (`make vuln-check`, osv-scanner on the Go module and the bun lockfile), the secret check (`make secrets-check`, gitleaks on the git history and the working tree) and the workflow check (`make actions-check`, zizmor when `.github/workflows` holds a workflow). It needs Go and Bun. [AGENTS.md](AGENTS.md) gives the time budget. Run it locally before you open a pull request. GitHub does not run it.
+This runs the architecture check (`make arch`), the TypeScript lint (`make lint`: tsc, ESLint and Prettier on `scanner/typescript`), the Go lint (`make go-lint`, golangci-lint with `scanner/.golangci.yml`), the size and complexity check (`make smell-check`, this repository's own `bin/smells check` against the root `.smells.json`), the scanner's tests, a smoke test of `bin/smells` on a copy of a fixture project, the dependency check (`make vuln-check`, osv-scanner on the Go module and the bun lockfile), the secret check (`make secrets-check`, gitleaks on the git history and the working tree) and the workflow check (`make actions-check`, zizmor when `.github/workflows` holds a workflow). It needs Go and Bun. [AGENTS.md](AGENTS.md) gives the time budget. Run it locally before you open a pull request. GitHub does not run it.
+
+The root `.smells.json` measures this repository's own code: `scanner/*.go` and `scanner/typescript/ts-scan.ts`. `scanner/testdata/` holds the scanner's inputs and is excluded. `make smell-check` runs `bin/smells check` from this checkout, not from an installed skill copy.
 
 The lint tools are dev dependencies of `scanner/typescript/package.json`. `bin/smells` installs that package with `--production`, so a user's cache holds only the TypeScript compiler, not the lint tools.
 

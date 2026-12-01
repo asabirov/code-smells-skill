@@ -153,34 +153,41 @@ func review(w io.Writer, base string) error {
 	problems, _ := compare(b, s)
 	old, looser, _ := guard(b, s, base)
 	problems = append(problems, looser...)
-	if len(problems) == 0 {
-		if _, err := fmt.Fprintln(w, "The check passes."); err != nil {
-			return err
-		}
-	} else {
-		if _, err := fmt.Fprintf(w, "The check fails with %d problem(s):\n", len(problems)); err != nil {
-			return err
-		}
-		if err := list(w, problems); err != nil {
-			return err
-		}
+	if err := printVerdict(w, problems); err != nil {
+		return err
 	}
-	if old == nil {
-		if _, err := fmt.Fprintf(w, "\n%s has no %s, so there is nothing to compare the baseline with.\n", base, baselinePath); err != nil {
-			return err
-		}
-	} else {
-		if err := reviewBaseline(w, base, old, b, s); err != nil {
-			return err
-		}
-		if err := reviewHotspots(w, base, old, b, s); err != nil {
-			return err
-		}
+	if err := printAgainst(w, base, old, b, s); err != nil {
+		return err
 	}
 	if _, err := fmt.Fprintln(w, worstHeading); err != nil {
 		return err
 	}
 	return reportHotspots(w, b, s)
+}
+
+// printVerdict writes whether the check passes and lists the problems when it fails.
+func printVerdict(w io.Writer, problems []string) error {
+	if len(problems) == 0 {
+		_, err := fmt.Fprintln(w, "The check passes.")
+		return err
+	}
+	if _, err := fmt.Fprintf(w, "The check fails with %d problem(s):\n", len(problems)); err != nil {
+		return err
+	}
+	return list(w, problems)
+}
+
+// printAgainst writes what the branch changed against base, or a note when base has no
+// baseline yet.
+func printAgainst(w io.Writer, base string, old, b *Baseline, s *Scan) error {
+	if old == nil {
+		_, err := fmt.Fprintf(w, "\n%s has no %s, so there is nothing to compare the baseline with.\n", base, baselinePath)
+		return err
+	}
+	if err := reviewBaseline(w, base, old, b, s); err != nil {
+		return err
+	}
+	return reviewHotspots(w, base, old, b, s)
 }
 
 // reviewBaseline lists how the branch's baseline differs from base's, and the reasons
