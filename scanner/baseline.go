@@ -103,12 +103,17 @@ func parseBaseline(src []byte, name string) (*Baseline, error) {
 	return &b, nil
 }
 
-func saveBaseline(path string, b *Baseline) error {
+func saveBaseline(path string, b *Baseline) (err error) {
+	//nolint:gosec // path is the fixed .smells.json or .smells.candidate.json name, never user input
 	f, err := os.Create(path)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() {
+		if cerr := f.Close(); err == nil && cerr != nil {
+			err = cerr
+		}
+	}()
 	return writeJSON(f, b)
 }
 
@@ -268,7 +273,9 @@ func runBaseline() error {
 		candidate.Caps = capsFor(b, s, false)
 		fmt.Printf("re-measured with %s; %s was measured with %s\n", formatMap(s.Tools), baselinePath, formatMap(b.Tools))
 		fmt.Printf("Against %s: ", baselinePath)
-		printChanges(os.Stdout, b, &candidate, s)
+		if err := printChanges(os.Stdout, b, &candidate, s); err != nil {
+			return err
+		}
 	default:
 		problems, notes := compare(b, s)
 		if len(problems) > 0 {
@@ -313,9 +320,11 @@ func guard(b *Baseline, s *Scan, ref string) (old *Baseline, problems, notes []s
 	if ref == "" {
 		return nil, []string{noDefaultBranch + ", so the baseline cannot be compared with it"}, nil
 	}
+	//nolint:gosec // git rev-parse only reads metadata for a caller-supplied ref
 	if exec.Command("git", "rev-parse", "--verify", "--quiet", ref+"^{commit}").Run() != nil {
 		return nil, []string{ref + " is unknown here, so the baseline cannot be compared with it; run git fetch origin"}, nil
 	}
+	//nolint:gosec // git show only reads the baseline file committed at a caller-supplied ref
 	src, err := exec.Command("git", "show", ref+":"+baselinePath).Output()
 	if err != nil {
 		return nil, nil, []string{ref + " has no " + baselinePath + " yet, so only this branch's baseline is checked"}

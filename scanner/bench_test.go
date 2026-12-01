@@ -56,19 +56,23 @@ func BenchmarkScan(b *testing.B) {
 // package importing the first, and inits a git repository so gitFiles can list them.
 func writeBenchTree(b *testing.B, dir string, files int) {
 	b.Helper()
+	//nolint:gosec // the go.mod is a fixture file in a temp dir, not a secret
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module bench\n\ngo 1.26\n"), 0o644); err != nil {
 		b.Fatal(err)
 	}
 	for i := 0; i < files; i++ {
 		pkg := fmt.Sprintf("pkg%02d", i%5)
 		p := filepath.Join(dir, pkg, fmt.Sprintf("file%03d.go", i))
+		//nolint:gosec // the fixture directory is a project folder, not a secret
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			b.Fatal(err)
 		}
+		//nolint:gosec // fixture source files in a temp dir, not secrets
 		if err := os.WriteFile(p, []byte(benchSource(pkg, i)), 0o644); err != nil {
 			b.Fatal(err)
 		}
 	}
+	//nolint:gosec // the benchmark inits git in its own temp dir
 	if err := exec.Command("git", "-C", dir, "init", "-q").Run(); err != nil {
 		b.Fatal(err)
 	}

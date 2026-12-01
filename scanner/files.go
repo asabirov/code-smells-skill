@@ -118,6 +118,7 @@ func listFiles(r *Rules, langs []string) (map[string][]string, error) {
 
 func gitFiles(pathspecs []string) ([]string, error) {
 	args := append([]string{"ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"}, pathspecs...)
+	//nolint:gosec // args are the baseline's include pathspecs, and git ls-files lists the repo's files
 	out, err := exec.Command("git", args...).Output()
 	if err != nil {
 		return nil, fmt.Errorf("git ls-files: %w", err)

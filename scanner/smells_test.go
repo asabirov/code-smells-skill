@@ -142,6 +142,7 @@ func scanSources(t *testing.T, dir string, files map[string]string) (*Scan, erro
 	var paths []string
 	for name, src := range files {
 		p := filepath.Join(dir, name)
+		//nolint:gosec // fixture source files, not secrets
 		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -197,12 +198,16 @@ func TestNewDuplicateGroupFails(t *testing.T) {
 	cases := []struct {
 		name, ext, old, new string
 	}{
-		{"go", ".go",
+		{
+			"go", ".go",
 			"package a\n\nfunc F(x int) {\n" + repeat("x = x + 1", 40) + "}\n",
-			"package a\n\nfunc F() {\n" + repeat("report(nil)", 30) + "}\n"},
-		{"ts", ".ts",
+			"package a\n\nfunc F() {\n" + repeat("report(nil)", 30) + "}\n",
+		},
+		{
+			"ts", ".ts",
 			"export function f(x: number) {\n" + repeat("x = x + 1;", 40) + "}\n",
-			"export function f() {\n" + repeat("report(null);", 30) + "}\n"},
+			"export function f() {\n" + repeat("report(null);", 30) + "}\n",
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -31,6 +31,7 @@ func scanGo(s *Scan, r *Rules, paths []string, graph map[string]map[string]bool)
 	sources := map[string][]byte{}
 	functions := 0
 	for _, p := range paths {
+		//nolint:gosec // p is a tracked repository file listed by git ls-files, the scanner's input
 		src, err := os.ReadFile(p)
 		if err != nil {
 			return err
@@ -129,7 +130,10 @@ func goImports(graph map[string]map[string]bool, p string, f *ast.File, module s
 		graph[dir] = map[string]bool{}
 	}
 	for _, imp := range f.Imports {
-		target, _ := strconv.Unquote(imp.Path.Value)
+		target, err := strconv.Unquote(imp.Path.Value)
+		if err != nil {
+			continue
+		}
 		if local, ok := strings.CutPrefix(target, module+"/"); ok {
 			graph[dir][local] = true
 		}
