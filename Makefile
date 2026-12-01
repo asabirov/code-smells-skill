@@ -4,8 +4,15 @@ export GOFLAGS := -mod=readonly
 
 # Tool versions, pinned so every run uses the same tool.
 GO_ARCH_LINT_VERSION := v1.19.3
+# benchstat release, pinned so the speed gate always uses the same comparator.
+BENCHSTAT_VERSION := v0.0.0-20261117185222-4febdb082b2c
 
 check: arch lint test smoke
+
+# The speed gate: run the scan benchmark on the merge base and HEAD and fail
+# when it is more than 10% slower with p < 0.05. It is not part of check.
+bench-check:
+	BENCHSTAT_VERSION=$(BENCHSTAT_VERSION) ./scripts/bench-check.sh
 
 arch:
 	cd scanner && go run github.com/fe3dback/go-arch-lint@$(GO_ARCH_LINT_VERSION) check
@@ -54,4 +61,4 @@ smoke:
 	git update-ref refs/remotes/origin/main HEAD && git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main && \
 	"$(CURDIR)/bin/smells" check
 
-.PHONY: check arch lint install-ts test smoke
+.PHONY: check arch lint install-ts bench-check test smoke
