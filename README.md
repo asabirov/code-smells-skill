@@ -81,7 +81,7 @@ bin/smells check                           # fails if anything grew
 
 - The first run builds the scanner in `~/.cache/code-smells/<build>/`, where `<build>` is a hash of the scanner's source. Later runs work offline.
 - Bun starts in the skill's folder, so a project's `bunfig.toml` or `.env` never loads and cannot run code during a review.
-- The scanner finds the Go module by its `go.mod`: at the repository root normally, or next to the measured Go files when the module sits in a subdirectory.
+- The scanner finds the Go module by its `go.mod`: at the repository root normally, or next to the measured Go files when the module sits in a subdirectory. The import graph names each package by its directory below the repository root, so a subdirectory module's sources and targets use the same root.
 - The check compares the branch's `.smells.json` with the one on the default branch, which git records as `origin/HEAD`. If `origin/HEAD` is not set, the check fails and says to run `git remote set-head origin --auto`.
 - When a new skill version measures differently, `check` fails until the repository re-measures. `SKILL.md` gives the steps and the rule, and lists every command.
 
