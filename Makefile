@@ -7,8 +7,12 @@ GOLANGCI_LINT_VERSION := v2.15.0
 GO_ARCH_LINT_VERSION := v1.19.3
 # benchstat release, pinned so the speed gate always uses the same comparator.
 BENCHSTAT_VERSION := v0.0.0-20261117185222-4febdb082b2c
+# Tool versions for the safety gates, pinned the same way.
+OSV_SCANNER_VERSION := v2.7.1
+GITLEAKS_VERSION := v8.30.1
+ZIZMOR_VERSION := 1.33.1
 
-check: arch lint go-lint test smoke
+check: arch lint go-lint test smoke vuln-check secrets-check actions-check
 
 # The speed gate: run the scan benchmark on the merge base and HEAD and fail
 # when it is more than 10% slower with p < 0.05. It is not part of check.
@@ -56,6 +60,32 @@ test: install-ts
 		++count[$$1] <= 10 { printf "  %.2f %s\n", $$2, $$3 }' || echo 'Timing report unavailable'; \
 	exit $$status
 
+# Known vulnerabilities: osv-scanner reads the Go module (scanner/go.mod, with
+# its companion scanner/go.sum) and the TypeScript lockfile (scanner/typescript/
+# bun.lock). Both live in subdirectories, not at the root, so --recursive finds
+# them.
+vuln-check:
+	go run github.com/google/osv-scanner/v2/cmd/osv-scanner@$(OSV_SCANNER_VERSION) scan --recursive .
+
+# gitleaks scans the git history and the working tree. The `git` command scans
+# every commit; the `dir` command scans files that are not in any commit. Both
+# use --redact so a finding never prints the matched value to the log.
+secrets-check:
+	go run github.com/zricethezav/gitleaks/v8@$(GITLEAKS_VERSION) git --log-opts="--all" --redact .
+	go run github.com/zricethezav/gitleaks/v8@$(GITLEAKS_VERSION) dir --redact .
+
+# GitHub Actions: zizmor finds template injection and unpinned actions. The
+# pedantic mode reports the low-confidence findings, and no-ignores stops a
+# suppression from hiding them. This repo has no workflows on purpose (#28),
+# so the target passes with a message when the folder is empty or missing.
+actions-check:
+	@if [ ! -d .github/workflows ] || [ -z "$$(find .github/workflows -type f \( -name '*.yml' -o -name '*.yaml' \))" ]; then \
+		echo "actions-check: no workflow files in .github/workflows"; \
+	else \
+		command -v pipx >/dev/null 2>&1 || { echo "pipx is not installed, so the workflow check cannot run. Install pipx first." >&2; exit 1; }; \
+		pipx run --spec "zizmor==$(ZIZMOR_VERSION)" zizmor --pedantic --no-ignores .github/workflows; \
+	fi
+
 smoke:
 	@dir=$$(mktemp -d) && trap 'rm -rf "$$dir"' EXIT && cp -R scanner/testdata/mixed/. "$$dir/project" && \
 	export XDG_CACHE_HOME="$$dir/cache" && cd "$$dir/project" && git init -q && "$(CURDIR)/bin/smells" baseline && \
@@ -66,4 +96,4 @@ smoke:
 	git update-ref refs/remotes/origin/main HEAD && git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main && \
 	"$(CURDIR)/bin/smells" check
 
-.PHONY: check arch lint go-lint install-ts bench-check test smoke
+.PHONY: check arch lint go-lint install-ts bench-check test smoke vuln-check secrets-check actions-check
