@@ -190,7 +190,7 @@ func TestUnparsableFileFails(t *testing.T) {
 // TestScanGoModuleInSubdirectory measures Go files whose module sits below the
 // repository root, as this skill's own scanner/go.mod does. The scanner must find the
 // go.mod next to the files, not only at the root, and use its module path to record
-// local imports.
+// local imports with the same path root as the source node.
 func TestScanGoModuleInSubdirectory(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -208,8 +208,8 @@ func TestScanGoModuleInSubdirectory(t *testing.T) {
 	if err := scanGo(s, &rules, []string{"sub/a.go"}, graph); err != nil {
 		t.Fatalf("scanGo with a subdirectory go.mod: %v", err)
 	}
-	if !graph["sub"]["lib"] {
-		t.Fatalf("the local import of example.com/sub/lib was not recorded: %v", graph)
+	if !graph["sub"]["sub/lib"] {
+		t.Fatalf("the local import of example.com/sub/lib was not recorded with its module directory: %v", graph)
 	}
 }
 
