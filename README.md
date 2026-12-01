@@ -104,7 +104,7 @@ smell-check smell-report smell-baseline:
 make check
 ```
 
-This runs the scanner's tests and a smoke test of `bin/smells` on a copy of a fixture project. It needs Go and Bun. [AGENTS.md](AGENTS.md) gives the time budget. Run it locally before you open a pull request. GitHub does not run it.
+This runs the architecture check (`make arch`), the scanner's tests, and a smoke test of `bin/smells` on a copy of a fixture project. It needs Go and Bun. [AGENTS.md](AGENTS.md) gives the time budget. Run it locally before you open a pull request. GitHub does not run it.
 
 ## What is measured
 

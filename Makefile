@@ -2,7 +2,13 @@
 # of the fixture project, which proves the launcher builds the scanner and runs it.
 export GOFLAGS := -mod=readonly
 
-check: test smoke
+# Tool versions, pinned so every run uses the same tool.
+GO_ARCH_LINT_VERSION := v1.19.3
+
+check: arch test smoke
+
+arch:
+	cd scanner && go run github.com/fe3dback/go-arch-lint@$(GO_ARCH_LINT_VERSION) check
 
 test:
 	test -z "$$(gofmt -l scanner/*.go)" || { gofmt -l scanner/*.go; exit 1; }
@@ -30,4 +36,4 @@ smoke:
 	git update-ref refs/remotes/origin/main HEAD && git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main && \
 	"$(CURDIR)/bin/smells" check
 
-.PHONY: check test smoke
+.PHONY: check arch test smoke
