@@ -66,6 +66,7 @@ func parseArgs(args []string) (dir string, run func() error, err error) {
 // chdirRoot moves to the top of the git checkout holding dir, so every path is
 // relative to the repository.
 func chdirRoot(dir string) error {
+	//nolint:gosec // dir is the scan target from the command line, and git locates its root
 	out, err := exec.Command("git", "-C", dir, "rev-parse", "--show-toplevel").Output()
 	if err != nil {
 		return fmt.Errorf("%s is not inside a git checkout: %w", dir, err)

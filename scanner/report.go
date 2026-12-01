@@ -27,13 +27,19 @@ func runReport() error {
 		return err
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', tabwriter.AlignRight)
-	fmt.Fprintln(w, "\tfiles\tlines\tfunctions\tlong functions\tlong files\tmost complex\tcomplex functions\tduplicate lines\t")
+	if _, err := fmt.Fprintln(w, "\tfiles\tlines\tfunctions\tlong functions\tlong files\tmost complex\tcomplex functions\tduplicate lines\t"); err != nil {
+		return err
+	}
 	for _, lang := range b.Languages {
 		for _, scope := range []string{production, tests} {
-			reportRow(w, b, s, lang, scope)
+			if err := reportRow(w, b, s, lang, scope); err != nil {
+				return err
+			}
 		}
 	}
-	w.Flush()
+	if err := w.Flush(); err != nil {
+		return err
+	}
 	fan := only(s.Values[production][fanOut], "")
 	fmt.Printf("\nProduction imports: %d modules, %d local edges, %d cycles.\n", len(fan), sum(fan), len(s.Values[production][cycles]))
 	fmt.Println("Limits:", formatMap(b.Budgets[production]))
@@ -41,14 +47,17 @@ func runReport() error {
 	return reportHotspots(os.Stdout, b, s)
 }
 
-func reportRow(w *tabwriter.Writer, b *Baseline, s *Scan, lang, scope string) {
+func reportRow(w *tabwriter.Writer, b *Baseline, s *Scan, lang, scope string) error {
 	values, limits := s.Values[scope], b.Budgets[scope]
 	files := only(values[fileLines], lang)
 	funcs := only(values[functionLines], lang)
 	cx := only(values[complexity], lang)
-	fmt.Fprintf(w, "%s %s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t\n", lang, scope,
+	if _, err := fmt.Fprintf(w, "%s %s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t\n", lang, scope,
 		len(files), sum(files), len(funcs), over(funcs, limits[functionLines]), over(files, limits[fileLines]),
-		most(cx), over(cx, limits[complexity]), sum(only(values[duplicateLines], lang)))
+		most(cx), over(cx, limits[complexity]), sum(only(values[duplicateLines], lang))); err != nil {
+		return err
+	}
+	return nil
 }
 
 const worstHeading = "\nWorst production functions, ranked by the larger of lines ÷ line limit and complexity ÷ complexity limit:"
@@ -62,9 +71,13 @@ func reportHotspots(out io.Writer, b *Baseline, s *Scan) error {
 	ids := sortedKeys(lines)
 	sort.SliceStable(ids, func(i, j int) bool { return score(ids[i]) > score(ids[j]) })
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "  function\tlines\tcomplexity")
+	if _, err := fmt.Fprintln(w, "  function\tlines\tcomplexity"); err != nil {
+		return err
+	}
 	for _, id := range ids[:min(10, len(ids))] {
-		fmt.Fprintf(w, "  %s\t%d\t%d\n", id, lines[id], cx[id])
+		if _, err := fmt.Fprintf(w, "  %s\t%d\t%d\n", id, lines[id], cx[id]); err != nil {
+			return err
+		}
 	}
 	return w.Flush()
 }
@@ -122,6 +135,7 @@ func review(w io.Writer, base string) error {
 	if base == "" {
 		return fmt.Errorf("%s; or pass --base with a ref", noDefaultBranch)
 	}
+	//nolint:gosec // git rev-parse only reads metadata for a caller-supplied ref
 	if exec.Command("git", "rev-parse", "--verify", "--quiet", base+"^{commit}").Run() != nil {
 		return fmt.Errorf("%s is not a commit here; fetch it or pass --base with another ref", base)
 	}
@@ -133,31 +147,51 @@ func review(w io.Writer, base string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(w, "Smells review against %s (code-smells %s)\n\n", base, version)
+	if _, err := fmt.Fprintf(w, "Smells review against %s (code-smells %s)\n\n", base, version); err != nil {
+		return err
+	}
 	problems, _ := compare(b, s)
 	old, looser, _ := guard(b, s, base)
 	problems = append(problems, looser...)
 	if len(problems) == 0 {
-		fmt.Fprintln(w, "The check passes.")
+		if _, err := fmt.Fprintln(w, "The check passes."); err != nil {
+			return err
+		}
 	} else {
-		fmt.Fprintf(w, "The check fails with %d problem(s):\n", len(problems))
-		list(w, problems)
+		if _, err := fmt.Fprintf(w, "The check fails with %d problem(s):\n", len(problems)); err != nil {
+			return err
+		}
+		if err := list(w, problems); err != nil {
+			return err
+		}
 	}
 	if old == nil {
-		fmt.Fprintf(w, "\n%s has no %s, so there is nothing to compare the baseline with.\n", base, baselinePath)
+		if _, err := fmt.Fprintf(w, "\n%s has no %s, so there is nothing to compare the baseline with.\n", base, baselinePath); err != nil {
+			return err
+		}
 	} else {
-		reviewBaseline(w, base, old, b, s)
-		reviewHotspots(w, base, old, b, s)
+		if err := reviewBaseline(w, base, old, b, s); err != nil {
+			return err
+		}
+		if err := reviewHotspots(w, base, old, b, s); err != nil {
+			return err
+		}
 	}
-	fmt.Fprintln(w, worstHeading)
+	if _, err := fmt.Fprintln(w, worstHeading); err != nil {
+		return err
+	}
 	return reportHotspots(w, b, s)
 }
 
 // reviewBaseline lists how the branch's baseline differs from base's, and the reasons
 // given for any loosening.
-func reviewBaseline(w io.Writer, base string, old, b *Baseline, s *Scan) {
-	fmt.Fprintf(w, "\nBaseline against %s: ", base)
-	printChanges(w, old, b, s)
+func reviewBaseline(w io.Writer, base string, old, b *Baseline, s *Scan) error {
+	if _, err := fmt.Fprintf(w, "\nBaseline against %s: ", base); err != nil {
+		return err
+	}
+	if err := printChanges(w, old, b, s); err != nil {
+		return err
+	}
 	var added []string
 	for _, e := range b.Exceptions {
 		if !slices.ContainsFunc(old.Exceptions, func(o Exception) bool { return o.Key == e.Key }) {
@@ -165,22 +199,32 @@ func reviewBaseline(w io.Writer, base string, old, b *Baseline, s *Scan) {
 		}
 	}
 	if len(added) > 0 {
-		fmt.Fprintln(w, "New exceptions:")
-		list(w, added)
+		if _, err := fmt.Fprintln(w, "New exceptions:"); err != nil {
+			return err
+		}
+		return list(w, added)
 	}
+	return nil
 }
 
 // printChanges lists how b differs from old, with the old and new numbers.
-func printChanges(w io.Writer, old, b *Baseline, s *Scan) {
+func printChanges(w io.Writer, old, b *Baseline, s *Scan) error {
 	looser := loosenings(b, old, s)
 	tighter := loosenings(old, b, s)
-	fmt.Fprintf(w, "%d looser, %d tighter.\n", len(looser), len(tighter))
+	if _, err := fmt.Fprintf(w, "%d looser, %d tighter.\n", len(looser), len(tighter)); err != nil {
+		return err
+	}
 	for _, key := range looser {
-		fmt.Fprintf(w, "  looser: %s%s\n", key, change(key, old, b))
+		if _, err := fmt.Fprintf(w, "  looser: %s%s\n", key, change(key, old, b)); err != nil {
+			return err
+		}
 	}
 	for _, key := range tighter {
-		fmt.Fprintf(w, "  tighter: %s%s\n", key, change(key, old, b))
+		if _, err := fmt.Fprintf(w, "  tighter: %s%s\n", key, change(key, old, b)); err != nil {
+			return err
+		}
 	}
+	return nil
 }
 
 // change shows the old and new value of a cap or budget key.
@@ -209,7 +253,7 @@ func change(key string, old, b *Baseline) string {
 // reviewHotspots lists items over base's limit that base's baseline did not cap, naming
 // the item whose freed cap one takes, and items that grew past base's cap, so a
 // branch that raises a limit hides nothing.
-func reviewHotspots(w io.Writer, base string, old, b *Baseline, s *Scan) {
+func reviewHotspots(w io.Writer, base string, old, b *Baseline, s *Scan) error {
 	var found []string
 	for _, scope := range sortedKeys(b.Budgets) {
 		for _, metric := range sortedKeys(b.Budgets[scope]) {
@@ -235,12 +279,17 @@ func reviewHotspots(w io.Writer, base string, old, b *Baseline, s *Scan) {
 			}
 		}
 	}
-	fmt.Fprintf(w, "\nHotspots new or grown since %s: %d.\n", base, len(found))
-	list(w, found)
+	if _, err := fmt.Fprintf(w, "\nHotspots new or grown since %s: %d.\n", base, len(found)); err != nil {
+		return err
+	}
+	return list(w, found)
 }
 
-func list(w io.Writer, lines []string) {
+func list(w io.Writer, lines []string) error {
 	for _, l := range lines {
-		fmt.Fprintln(w, "  -", l)
+		if _, err := fmt.Fprintln(w, "  -", l); err != nil {
+			return err
+		}
 	}
+	return nil
 }

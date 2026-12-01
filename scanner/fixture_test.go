@@ -39,6 +39,7 @@ func commit(t *testing.T) {
 
 func git(t *testing.T, args ...string) {
 	t.Helper()
+	//nolint:gosec // the test helper runs git with the test's own arguments
 	if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
 		t.Fatalf("git %v: %v\n%s", args, err, out)
 	}
@@ -46,6 +47,7 @@ func git(t *testing.T, args ...string) {
 
 func write(t *testing.T, name, src string) {
 	t.Helper()
+	//nolint:gosec // fixture project files, not secrets
 	if err := os.WriteFile(name, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +114,7 @@ func TestOldKeysLoadAndDrop(t *testing.T) {
 		t.Fatal(err)
 	}
 	var raw map[string]any
-	if err := json.Unmarshal(src, &raw); err != nil {
+	if err = json.Unmarshal(src, &raw); err != nil {
 		t.Fatal(err)
 	}
 	raw["aggregate"] = map[string]any{"production": map[string]any{"complexity": map[string]any{"violations": 1, "excess": 3}}}
@@ -121,13 +123,14 @@ func TestOldKeysLoadAndDrop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(baselinePath, withOld, 0o644); err != nil {
+	//nolint:gosec // the baseline is a fixture file, not a secret
+	if err = os.WriteFile(baselinePath, withOld, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := loadBaseline(); err != nil {
+	if _, err = loadBaseline(); err != nil {
 		t.Fatalf("an old .smells.json did not load: %v", err)
 	}
-	if err := runBaseline(); err != nil {
+	if err = runBaseline(); err != nil {
 		t.Fatal(err)
 	}
 	candidate, err := os.ReadFile(candidatePath)
@@ -147,28 +150,28 @@ func TestFixtureFailures(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases := []struct {
-		name, want string
 		change     func(t *testing.T)
+		name, want string
 	}{
-		{"go syntax error", "cannot measure grade/broken.go", func(t *testing.T) {
+		{name: "go syntax error", want: "cannot measure grade/broken.go", change: func(t *testing.T) {
 			write(t, "grade/broken.go", "package grade\n\nfunc broken( {\n")
 		}},
-		{"typescript syntax error", "web/broken.ts", func(t *testing.T) {
+		{name: "typescript syntax error", want: "web/broken.ts", change: func(t *testing.T) {
 			write(t, "web/broken.ts", "export function broken( {\n")
 		}},
-		{"a tsx file over a limit", "ui/pages/Big.tsx", func(t *testing.T) {
+		{name: "a tsx file over a limit", want: "ui/pages/Big.tsx", change: func(t *testing.T) {
 			write(t, "ui/pages/Big.tsx", bigTSX)
 		}},
-		{"a language measures nothing", "found no TypeScript files", func(t *testing.T) {
+		{name: "a language measures nothing", want: "found no TypeScript files", change: func(t *testing.T) {
 			editBaseline(t, func(b *Baseline) { b.Files.Include = []string{"*.go", "ui/*.ts"} })
 		}},
-		{"an unknown language", `the language "cobol"`, func(t *testing.T) {
+		{name: "an unknown language", want: `the language "cobol"`, change: func(t *testing.T) {
 			editBaseline(t, func(b *Baseline) { b.Languages = append(b.Languages, "cobol") })
 		}},
-		{"new duplicate group", "duplicate_groups", func(t *testing.T) {
+		{name: "new duplicate group", want: "duplicate_groups", change: func(t *testing.T) {
 			write(t, "grade/copy.go", strings.Replace(string(describe), "func Describe(", "func Summarize(", 1))
 		}},
-		{"other measuring code", "definitions 0123456789abcdef, dupl v1.0.0", func(t *testing.T) {
+		{name: "other measuring code", want: "definitions 0123456789abcdef, dupl v1.0.0", change: func(t *testing.T) {
 			editBaseline(t, func(b *Baseline) { b.Tools["definitions"] = "0123456789abcdef" })
 		}},
 	}
@@ -307,17 +310,17 @@ func TestShrinkTwice(t *testing.T) {
 // the moved cap is not looser than main's. Growing it after the move still fails.
 func TestCapFollowsMovedCode(t *testing.T) {
 	cases := []struct {
-		name, file, id string
 		edit           func(string) string
+		name, file, id string
 	}{
-		{"move", "grade/letter.go", "grade/letter.go:Letter", nil},
-		{"rename", "grade/grade.go", "grade/grade.go:Mark", func(src string) string {
+		{name: "move", file: "grade/letter.go", id: "grade/letter.go:Letter", edit: nil},
+		{name: "rename", file: "grade/grade.go", id: "grade/grade.go:Mark", edit: func(src string) string {
 			return strings.Replace(src, "func Letter(", "func Mark(", 1)
 		}},
-		{"move and shrink", "grade/letter.go", "grade/letter.go:Letter", func(src string) string {
+		{name: "move and shrink", file: "grade/letter.go", id: "grade/letter.go:Letter", edit: func(src string) string {
 			return strings.Replace(src, "\t} else if score >= 70 {\n\t\treturn \"C\"\n", "", 1)
 		}},
-		{"move to another package", "score/grade.go", "score/grade.go:Letter", func(src string) string {
+		{name: "move to another package", file: "score/grade.go", id: "score/grade.go:Letter", edit: func(src string) string {
 			return strings.Replace(src, "package grade", "package score", 1)
 		}},
 	}
@@ -328,14 +331,15 @@ func TestCapFollowsMovedCode(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Remove("grade/grade.go"); err != nil {
+			if err = os.Remove("grade/grade.go"); err != nil {
 				t.Fatal(err)
 			}
 			src := string(grade)
 			if c.edit != nil {
 				src = c.edit(src)
 			}
-			if err := os.MkdirAll(filepath.Dir(c.file), 0o755); err != nil {
+			//nolint:gosec // the fixture directory is a project folder, not a secret
+			if err = os.MkdirAll(filepath.Dir(c.file), 0o755); err != nil {
 				t.Fatal(err)
 			}
 			write(t, c.file, src)
@@ -347,7 +351,7 @@ func TestCapFollowsMovedCode(t *testing.T) {
 				t.Fatalf("notes %q do not name the move", notes)
 			}
 			var out bytes.Buffer
-			if err := review(&out, "origin/main"); err != nil || !strings.Contains(out.String(), "limit 15; it takes the cap of 18 from grade/grade.go:Letter") {
+			if err = review(&out, "origin/main"); err != nil || !strings.Contains(out.String(), "limit 15; it takes the cap of 18 from grade/grade.go:Letter") {
 				t.Fatalf("review does not name %s and the cap it takes: %v\n%s", c.id, err, out.String())
 			}
 			firstBaseline(t)
@@ -358,11 +362,15 @@ func TestCapFollowsMovedCode(t *testing.T) {
 			if b.Caps[production][complexity][c.id] == 0 || b.Caps[production][complexity]["grade/grade.go:Letter"] != 0 {
 				t.Fatalf("the cap did not move to %s: %v", c.id, b.Caps[production][complexity])
 			}
-			if problems, _, err := check(); err != nil || len(problems) > 0 {
+			if problems, _, err = check(); err != nil || len(problems) > 0 {
 				t.Fatalf("check with the moved cap: %v %q", err, problems)
 			}
 			write(t, c.file, strings.Replace(src, "\tif curved {\n", "\tif score < 0 {\n\t\tscore = 0\n\t}\n\tif curved {\n", 1))
-			if problems, _, _ := check(); !strings.Contains(strings.Join(problems, "\n"), c.id+" grew") {
+			problems, _, err = check()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(strings.Join(problems, "\n"), c.id+" grew") {
 				t.Fatalf("growth after the %s passed: %q", c.name, problems)
 			}
 		})
@@ -419,7 +427,7 @@ func TestRemeasure(t *testing.T) {
 		t.Fatalf("notes %q do not name the re-measure", notes)
 	}
 	var out bytes.Buffer
-	if err := review(&out, "origin/main"); err != nil {
+	if err = review(&out, "origin/main"); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "The check passes") {
@@ -427,7 +435,11 @@ func TestRemeasure(t *testing.T) {
 	}
 	// A cap looser than main's needs an exception, like any other loosening.
 	editBaseline(t, func(b *Baseline) { b.Caps[production][complexity]["grade/grade.go:Letter"]++ })
-	if problems, _, _ := check(); !strings.Contains(strings.Join(problems, "\n"), "is looser than on origin/main") {
+	problems, _, err = check()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(problems, "\n"), "is looser than on origin/main") {
 		t.Fatalf("a re-measure with a raised cap passed: %q", problems)
 	}
 	// The old rule refused a re-measure whose measured code changed; the normal rule now
@@ -442,7 +454,11 @@ func TestRemeasure(t *testing.T) {
 func TestNoDefaultBranch(t *testing.T) {
 	measured(t)
 	git(t, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
-	if problems, _, _ := check(); !strings.Contains(strings.Join(problems, "\n"), "origin/HEAD is not set") {
+	problems, _, err := check()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(problems, "\n"), "origin/HEAD is not set") {
 		t.Fatalf("problems %q do not say the default branch is unknown", problems)
 	}
 }
@@ -462,7 +478,11 @@ func TestNewFunctionTakesFreedCap(t *testing.T) {
 		t.Fatalf("a new function no larger than the freed cap failed: %v %q", err, problems)
 	}
 	write(t, "grade/other.go", other(19))
-	if problems, _, _ := check(); !strings.Contains(strings.Join(problems, "\n"), "grade/other.go:Other is 19, over the limit of 15") {
+	problems, _, err := check()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(problems, "\n"), "grade/other.go:Other is 19, over the limit of 15") {
 		t.Fatalf("a new function larger than the freed cap passed: %q", problems)
 	}
 }

@@ -24,13 +24,17 @@ func TestBuildIDIgnoresHost(t *testing.T) {
 func buildID(t *testing.T, wc, locale string) string {
 	dir := t.TempDir()
 	for name, body := range map[string]string{"wc": wc, "go": "exit 1"} {
+		//nolint:gosec // the fixture scripts must be executable, and they are not secrets
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
 	cmd := exec.Command("../bin/smells")
 	cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "LC_ALL="+locale, "XDG_CACHE_HOME="+filepath.Join(dir, "cache"))
-	out, _ := cmd.CombinedOutput()
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatal("bin/smells did not fail when its stub go exited 1")
+	}
 	m := regexp.MustCompile(`first run of build ([0-9a-f]{16})`).FindSubmatch(out)
 	if m == nil {
 		t.Fatalf("bin/smells printed no build id:\n%s", out)

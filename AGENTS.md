@@ -13,9 +13,10 @@ Each full run lists up to ten slowest tests and files. This report never changes
 File times sum top-level test durations, including their subtests once. They exclude build time and smoke-test time.
 
 This runs the architecture check (`make arch`), the TypeScript lint (`make lint`:
-tsc, ESLint and Prettier on `scanner/typescript`), the scanner's tests (`make
-test`, which needs Go and Bun) and a smoke test of `bin/smells` on a copy of
-the fixture project (`make smoke`).
+tsc, ESLint and Prettier on `scanner/typescript`), the Go lint (`make go-lint`,
+golangci-lint with `scanner/.golangci.yml`), the scanner's tests (`make test`,
+which needs Go and Bun) and a smoke test of `bin/smells` on a copy of the
+fixture project (`make smoke`).
 
 `make bench-check` is the speed gate and is not part of `make check`. It runs
 the scan benchmark on the merge base and on HEAD and fails on a slowdown over

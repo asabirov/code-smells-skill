@@ -3,11 +3,12 @@
 export GOFLAGS := -mod=readonly
 
 # Tool versions, pinned so every run uses the same tool.
+GOLANGCI_LINT_VERSION := v2.15.0
 GO_ARCH_LINT_VERSION := v1.19.3
 # benchstat release, pinned so the speed gate always uses the same comparator.
 BENCHSTAT_VERSION := v0.0.0-20261117185222-4febdb082b2c
 
-check: arch lint test smoke
+check: arch lint go-lint test smoke
 
 # The speed gate: run the scan benchmark on the merge base and HEAD and fail
 # when it is more than 10% slower with p < 0.05. It is not part of check.
@@ -30,10 +31,14 @@ lint: install-ts
 	cd scanner/typescript && ./node_modules/.bin/eslint .
 	cd scanner/typescript && ./node_modules/.bin/prettier --check .
 
+# Go code quality: golangci-lint with scanner/.golangci.yml. Its gofumpt and gci
+# formatters replace the old gofmt check: gofumpt is a strict superset of gofmt.
+go-lint:
+	cd scanner && go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run ./...
+
 # node_modules under scanner/typescript is generated and may hold Go sources,
 # so go vet and go test skip it, matching the go-arch-lint exclude.
 test: install-ts
-	test -z "$$(gofmt -l scanner/*.go)" || { gofmt -l scanner/*.go; exit 1; }
 	cd scanner && go vet $$(go list ./... | grep -v '/node_modules/')
 	@log=$$(mktemp) && trap 'rm -f "$$log"' EXIT; \
 	pkgs=$$(cd scanner && go list ./... | grep -v '/node_modules/'); \
@@ -61,4 +66,4 @@ smoke:
 	git update-ref refs/remotes/origin/main HEAD && git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main && \
 	"$(CURDIR)/bin/smells" check
 
-.PHONY: check arch lint install-ts bench-check test smoke
+.PHONY: check arch lint go-lint install-ts bench-check test smoke
