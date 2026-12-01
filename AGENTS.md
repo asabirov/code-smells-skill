@@ -15,8 +15,10 @@ File times sum top-level test durations, including their subtests once. They exc
 This runs the architecture check (`make arch`), the TypeScript lint (`make lint`:
 tsc, ESLint and Prettier on `scanner/typescript`), the Go lint (`make go-lint`,
 golangci-lint with `scanner/.golangci.yml`), the scanner's tests (`make test`,
-which needs Go and Bun) and a smoke test of `bin/smells` on a copy of the
-fixture project (`make smoke`).
+which needs Go and Bun), a smoke test of `bin/smells` on a copy of the fixture
+project (`make smoke`), the dependency check (`make vuln-check`, osv-scanner),
+the secret check (`make secrets-check`, gitleaks) and the workflow check
+(`make actions-check`, zizmor when the repo has a workflow).
 
 `make bench-check` is the speed gate and is not part of `make check`. It runs
 the scan benchmark on the merge base and on HEAD and fails on a slowdown over

@@ -64,9 +64,10 @@ Then ask your agent, for example: "Add a smell baseline to this repository and r
 | Node.js 22.20 or newer, npm and Git | Installing the skill. Git also lets the check compare with the default branch. |
 | Go 1.26 or newer | Building the scanner on the first run. An older Go downloads the 1.26.5 toolchain. |
 | Bun | Measuring TypeScript, running this repository's tests, and running its TypeScript lint (tsc, ESLint, Prettier) |
-| Network access, once | Fetching the Go modules, the TypeScript compiler and the TypeScript lint tools on the first build |
+| Network access, once | Fetching the Go modules, the TypeScript compiler, the TypeScript lint tools and the safety tools (osv-scanner, gitleaks) on the first build |
+| pipx | Running the workflow check, only when `.github/workflows` holds a workflow |
 
-The scanner compiles in gocognit v1.2.0 (Go complexity), dupl v1.0.0 (Go duplication) and golang.org/x/tools v0.23.0. It uses the TypeScript compiler 5.9.3. Its own Go code is checked with golangci-lint v2.15.0, configured in `scanner/.golangci.yml`. Its own TypeScript code is checked with ESLint 10.16.0, typescript-eslint 8.74.0, eslint-plugin-eslint-comments 4.8.1 and Prettier 3.10.1, pinned in `scanner/typescript/package.json`.
+The scanner compiles in gocognit v1.2.0 (Go complexity), dupl v1.0.0 (Go duplication) and golang.org/x/tools v0.23.0. It uses the TypeScript compiler 5.9.3. Its own Go code is checked with golangci-lint v2.15.0, configured in `scanner/.golangci.yml`. Its own TypeScript code is checked with ESLint 10.16.0, typescript-eslint 8.74.0, eslint-plugin-eslint-comments 4.8.1 and Prettier 3.10.1, pinned in `scanner/typescript/package.json`. Its dependencies, secrets and workflows are checked with osv-scanner v2.7.1, gitleaks v8.30.1 and zizmor 1.33.1, pinned in the `Makefile`.
 
 ## Use
 
@@ -105,7 +106,7 @@ make check
 make bench-check
 ```
 
-This runs the architecture check (`make arch`), the TypeScript lint (`make lint`: tsc, ESLint and Prettier on `scanner/typescript`), the Go lint (`make go-lint`, golangci-lint with `scanner/.golangci.yml`), the scanner's tests and a smoke test of `bin/smells` on a copy of a fixture project. It needs Go and Bun. [AGENTS.md](AGENTS.md) gives the time budget. Run it locally before you open a pull request. GitHub does not run it.
+This runs the architecture check (`make arch`), the TypeScript lint (`make lint`: tsc, ESLint and Prettier on `scanner/typescript`), the Go lint (`make go-lint`, golangci-lint with `scanner/.golangci.yml`), the scanner's tests, a smoke test of `bin/smells` on a copy of a fixture project, the dependency check (`make vuln-check`, osv-scanner on the Go module and the bun lockfile), the secret check (`make secrets-check`, gitleaks on the git history and the working tree) and the workflow check (`make actions-check`, zizmor when `.github/workflows` holds a workflow). It needs Go and Bun. [AGENTS.md](AGENTS.md) gives the time budget. Run it locally before you open a pull request. GitHub does not run it.
 
 The lint tools are dev dependencies of `scanner/typescript/package.json`. `bin/smells` installs that package with `--production`, so a user's cache holds only the TypeScript compiler, not the lint tools.
 
