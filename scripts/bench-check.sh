@@ -18,6 +18,10 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 
+# The Go module lives in scanner/, not at the repository root, so the benchmark
+# runs from there.
+bench_dir="scanner"
+
 if [ -n "${GITHUB_BASE_REF:-}" ]; then
 	base_branch="origin/${GITHUB_BASE_REF}"
 else
@@ -42,7 +46,7 @@ benchmark_names() {
 run_benchmarks() {
 	local dir="$1" out="$2"
 	(
-		cd "$dir" || exit 1
+		cd "$dir/$bench_dir" || exit 1
 		go test -run='^$' -bench=. -benchtime=1s -count=10 ./...
 	) >"$out" 2>&1
 }
@@ -66,7 +70,7 @@ done
 
 # Compile the base with HEAD's benchmark files. When they do not compile, the
 # base runs its own benchmark files and the two sides compare by name.
-if (cd "$tmp/base" && go test -run='^$' ./... >/dev/null 2>&1); then
+if (cd "$tmp/base/$bench_dir" && go test -run='^$' ./... >/dev/null 2>&1); then
 	mode="same-definition"
 else
 	mode="by-name"
