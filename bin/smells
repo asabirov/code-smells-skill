@@ -54,8 +54,10 @@ build_scanner() {
   env -u GOOS -u GOARCH GOFLAGS=-mod=readonly go -C "$src" build -trimpath -o "$PWD/smells" .
 }
 
+# --production skips the lint dev tools in package.json, so a user install holds
+# only the TypeScript compiler that the scanner needs at runtime.
 install_typescript() {
-  cp "$src"/typescript/{ts-scan.ts,package.json,bun.lock} . && bun install --frozen-lockfile --silent
+  cp "$src"/typescript/{ts-scan.ts,package.json,bun.lock} . && bun install --frozen-lockfile --production --silent
 }
 
 if [[ ! -x $cache/bin/smells ]]; then
