@@ -1,0 +1,32 @@
+# go-arch-lint v1.19.3 rules for the scanner module.
+#
+# The scanner is one Go package (package main) in this directory. go-arch-lint
+# checks dependencies between components, and a component is one or more Go
+# packages. A one-package module has no layers to constrain, so there is no
+# cross-package rule to write. The closest real rule is the vendor allowlist
+# below: the scanner may import only the two external modules it uses, and no
+# other outside module. A new dependency then needs a reason and a rule change.
+version: 3
+workdir: .
+
+# scanner/testdata holds fixture projects that are scanner inputs, not scanner
+# code. They stay as they are, and go-arch-lint excludes them.
+exclude:
+  - testdata
+
+components:
+  main:
+    in: .
+
+vendors:
+  # dupl measures duplicated Go code; gocognit measures Go cognitive complexity.
+  dupl:
+    in: github.com/mibk/dupl/**
+  gocognit:
+    in: github.com/uudashr/gocognit
+
+deps:
+  main:
+    canUse:
+      - dupl
+      - gocognit

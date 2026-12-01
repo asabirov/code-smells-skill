@@ -12,8 +12,9 @@ The whole-suite budget is 90 seconds, including the smoke test and its fresh bui
 Each full run lists up to ten slowest tests and files. This report never changes the test result.
 File times sum top-level test durations, including their subtests once. They exclude build time and smoke-test time.
 
-This runs the scanner's tests (`make test`, which needs Go and Bun) and a smoke
-test of `bin/smells` on a copy of the fixture project (`make smoke`).
+This runs the architecture check (`make arch`), the scanner's tests (`make test`,
+which needs Go and Bun) and a smoke test of `bin/smells` on a copy of the
+fixture project (`make smoke`).
 
 ## Test the function, not the process
 
