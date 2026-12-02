@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0 — Unreleased
+
+### Added
+
+- **All strict checks.** The skill adds, runs and tunes every check behind `make check`: linters, architecture rules, the smell check, speed, dead code, coverage, vulnerable dependencies, secrets and workflow safety. ([PR](https://github.com/asabirov/strict-checks-skill/pull/46))
+- **Templates.** The skill folder has the passing Go and TypeScript configs, with the steps to apply them to a repository. ([PR](https://github.com/asabirov/strict-checks-skill/pull/47))
+- **Ask first.** In a repository with no `make check`, the agent asks you before it adds the checks. ([PR](https://github.com/asabirov/strict-checks-skill/pull/46))
+
+### Changed
+
+- **New name.** The skill is `strict-checks` and the repository is `asabirov/strict-checks-skill`. The old repository address redirects, and an installed `code-smells` still works. ([PR](https://github.com/asabirov/strict-checks-skill/pull/46))
+  Action: Install `strict-checks`. In each repository, change the skill folder name in the Makefile from `code-smells` to `strict-checks` when you move its pin to this version.
+- **Smell check text.** The commands and rules of the smell check are in their own file of the skill, so an agent loads them only for a smell check. ([PR](https://github.com/asabirov/strict-checks-skill/pull/46))
+
 ## 0.3.0 — 2026-11-17
 
 ### Removed
