@@ -1,0 +1,4 @@
+bun.lock
+contract/
+dist/
+node_modules/

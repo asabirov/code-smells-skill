@@ -1,0 +1,10 @@
+version: 3
+workdir: .
+
+components:
+  main:
+    in: .
+
+deps:
+  main:
+    anyVendorDeps: true
