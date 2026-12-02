@@ -1,0 +1,60 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+# One run per workflow and ref. A new push to a pull request cancels the older
+# run, so a shared runner does not wait behind a stale check.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-latest
+
+    env:
+      # v0.4.0 is not released yet. After the release, set this to the commit
+      # that `git ls-remote https://github.com/asabirov/strict-checks-skill refs/tags/v0.4.0` prints.
+      STRICT_CHECKS_COMMIT: REPLACE_WITH_v0.4.0_COMMIT
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install the strict-checks skill
+        # v0.4.0, pinned to its full commit
+        run: |
+          if [ "$STRICT_CHECKS_COMMIT" = "REPLACE_WITH_v0.4.0_COMMIT" ]; then
+            echo "STRICT_CHECKS_COMMIT is a placeholder. Set it to the v0.4.0 commit: git ls-remote https://github.com/asabirov/strict-checks-skill refs/tags/v0.4.0" >&2
+            exit 1
+          fi
+          mkdir -p ~/.agents/skills
+          git init ~/.agents/skills/strict-checks
+          git -C ~/.agents/skills/strict-checks remote add origin https://github.com/asabirov/strict-checks-skill
+          git -C ~/.agents/skills/strict-checks fetch --depth 1 origin "$STRICT_CHECKS_COMMIT"
+          git -C ~/.agents/skills/strict-checks checkout --detach FETCH_HEAD
+          test "$(git -C ~/.agents/skills/strict-checks rev-parse HEAD)" = "$STRICT_CHECKS_COMMIT"
+
+      - name: Point origin/HEAD at the default branch
+        run: git remote set-head origin main
+
+      - name: make check
+        run: make check
+
+      - name: Build darwin/arm64
+        run: GOOS=darwin GOARCH=arm64 go build -o /dev/null .

@@ -1,0 +1,69 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# One run per workflow and ref. A new push to a pull request cancels the older
+# run, so a shared runner does not wait behind a stale check.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The repository is private, so checkout needs contents: read. No step passes a
+# token after `bun install`: an install script could read it. fetch-depth: 0
+# already fetches origin/main, and the `git remote set-head` below is local, so
+# the smell check reads the default branch's baseline without a token.
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    # The main branch rule requires a check named "tests", so the job name
+    # must stay "tests".
+    name: tests
+    # ubuntu, not macos: a private repo bills macOS minutes at ten times the
+    # rate. Move this only if the tests genuinely need a Mac.
+    runs-on: ubuntu-latest
+    env:
+      # v0.4.0 is not released yet. After the release, set this to the commit
+      # that `git ls-remote https://github.com/asabirov/strict-checks-skill refs/tags/v0.4.0` prints.
+      STRICT_CHECKS_COMMIT: REPLACE_WITH_v0.4.0_COMMIT
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Full history: gitleaks scans the commits, and the smell check reads
+          # the default branch's baseline.
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          # osv-scanner v2.7.1 needs go >= 1.27.3; the strict-checks skill's
+          # scanner (bin/smells) needs go >= 1.26.5.
+          go-version: "1.27.4"
+          cache: false # the Go code lives in the strict-checks skill, not here
+      - name: Install the dependencies
+        run: bun install --frozen-lockfile
+      - name: Install the strict-checks skill
+        run: |
+          if [ "$STRICT_CHECKS_COMMIT" = "REPLACE_WITH_v0.4.0_COMMIT" ]; then
+            echo "STRICT_CHECKS_COMMIT is a placeholder. Set it to the v0.4.0 commit: git ls-remote https://github.com/asabirov/strict-checks-skill refs/tags/v0.4.0" >&2
+            exit 1
+          fi
+          mkdir -p ~/.agents/skills
+          # v0.4.0, pinned to its full commit
+          git init ~/.agents/skills/strict-checks
+          git -C ~/.agents/skills/strict-checks remote add origin https://github.com/asabirov/strict-checks-skill
+          git -C ~/.agents/skills/strict-checks fetch --depth 1 origin "$STRICT_CHECKS_COMMIT"
+          git -C ~/.agents/skills/strict-checks checkout --detach FETCH_HEAD
+          test "$(git -C ~/.agents/skills/strict-checks rev-parse HEAD)" = "$STRICT_CHECKS_COMMIT"
+      - name: Point origin/HEAD at the default branch for the smell check
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: git remote set-head "origin" "${DEFAULT_BRANCH}"
+      - name: Run the checks
+        run: make check

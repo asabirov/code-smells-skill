@@ -17,6 +17,7 @@
     ],
     "exclude": [
       "scanner/testdata/",
+      "templates/",
       "vendor/",
       "node_modules/"
     ],
@@ -62,5 +63,11 @@
       "function_lines": {}
     }
   },
-  "exceptions": []
+  "exceptions": [
+    {
+      "key": "files",
+      "reason": "templates/ holds the Go and TypeScript strict-check templates, which are files to copy into other repositories, not code of this repository, so the smell check does not measure them",
+      "issue": "https://github.com/asabirov/code-smells-skill/issues/45"
+    }
+  ]
 }
