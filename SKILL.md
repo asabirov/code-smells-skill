@@ -1,47 +1,48 @@
 ---
-name: code-smells
-description: Keep a Go or TypeScript repository's code size, complexity, duplication and imports from growing past limits recorded in the repository. Use when asked to run or fix a smell check, set smell limits in a repository that has none, lower limits after a refactor, review a pull request for code growth, or survey an unfamiliar Go or TypeScript repository. Not for style linting, formatting or finding bugs.
+name: strict-checks
+description: Add, run and tune the strict checks of a Go or TypeScript repository. One `make check` runs the linters, architecture rules, size and complexity limits (the smell check), dead code, coverage, vulnerable dependencies, secrets and workflow safety, and `make bench-check` guards speed. Use when asked to add strict checks to a repository, run or fix `make check` or a smell check, set or lower smell limits, tune a rule that is too strict or too loose, review a pull request for code growth, or survey an unfamiliar repository. Not for the rules of back-end or front-end code. The backend skill has the database checks, and the frontend skill has the UI checks.
 metadata:
-  version: "0.3.0"
+  version: "0.4.0"
 ---
 
-# Code smells
+# Strict checks
 
-`bin/smells` in this skill's folder measures the repository that contains your current directory. You can run it from anywhere inside that repository. The first run builds the scanner in `~/.cache/code-smells/`; this requires Go, Bun and network access once. Later runs work offline, and need Bun only when the repository lists TypeScript.
+The strict checks are automatic checks of a repository's code. `make check` runs all of them, and a failed check stops the merge. The skill folder holds the files:
 
-## Commands
+- `templates/` has the passing configs for Go and TypeScript. `templates/README.md` lists the file of each check and the steps to apply them.
+- `bin/smells` is the shared scanner of the smell check. [references/smell-check.md](references/smell-check.md) gives its commands, its rules and `.smells.json`.
 
-| Run | When | Result |
-|---|---|---|
-| `bin/smells check` | Before you finish a change in a repository with `.smells.json`. Projects usually run it as `make smell-check` inside `make check`. | Exits 0 when no smell has grown. Otherwise, each `smell:` line identifies a problem and the command exits 1. |
-| `bin/smells report [dir]` | To view the repository's current totals and the ten worst functions. It works without `.smells.json` and uses the default limits. | Shows a table for each language, followed by the worst functions. It never fails because of what it finds. |
-| `bin/smells baseline` | Run once to create a repository's first `.smells.json`. Run it again when `check` prints `note:` lines saying that a cap can be reduced or has passed to a new item, or when `check` says the baseline was measured with other tools. | Writes `.smells.candidate.json`: the first baseline, with a cap for every existing limit violation; the current baseline with lower caps, or caps passed to new items; or a re-measured baseline, with the old and new numbers printed. Read it, `mv` it over `.smells.json`, and commit it. |
-| `bin/smells review` | When reviewing a branch or pull request. Add `--base <ref>` to compare with something other than the default branch. | Reports whether the check passes, how the baseline changed, the stated reasons, new hotspots, and the worst functions. It exits 0 unless the code cannot be measured. |
+| Check | What fails it |
+| --- | --- |
+| Linters | A lint or type error, or a suppression with no reason. |
+| Architecture rules | An import that the repository's own rules forbid. |
+| Size and complexity (smell check) | A function, file or package that grew past its limit or its cap. |
+| Speed (`make bench-check`) | A benchmark more than 10% slower than the merge base, with p < 0.05. |
+| Dead code | Code that nothing reaches. |
+| Coverage | Test coverage below the floor that the repository records. |
+| Vulnerable dependencies | A dependency with a known vulnerability. |
+| Secrets | A secret in the files or the git history. |
+| Workflow safety | An unsafe GitHub workflow. |
 
-## The rules the check enforces
+## Add the checks
 
-- If a function, file or package already exceeds a limit, `.smells.json` records a cap for it. The code may become smaller, but it must not grow beyond that cap.
-- When a capped item is removed or drops to or below its limit, a new item in the same scope and metric may take its cap if it is not larger; each freed cap covers one new item. The match is by size only, so moved or renamed code passes, `check` notes the move, and `review` names the item that took the cap.
-- New code must remain within these limits: 80 lines of code per function (comment and blank lines do not count), 500 lines per file, complexity 15, 8 local imports per package, no duplicated stretch of 100 tokens, and no import cycle.
-- A branch's `.smells.json` must not be looser than the version on the default branch (`origin/HEAD`), unless `exceptions` lists the loosened key with a `reason` and an `issue`.
-- The scan fails if it finds a file it cannot parse, or if a listed language has no files or no functions.
-- The baseline records the measuring tools in `tools`, including a `definitions` hash of the measuring code. If this skill measures code differently, the check fails and names both sets of tools.
-- A baseline whose `tools` differ from the default branch's is a re-measure. The check compares its caps by the normal rule: a tighter cap passes, and a looser or new cap needs an exception.
+If the repository has no `make check`, do not add the checks on your own. Ask the owner whether to add them, through the channel that the session uses for owner decisions, such as a decision round. Say which checks apply to the repository and that old code must be fixed until they pass. Wait for the yes.
 
-## Fixing a failed check
+After the yes, follow `templates/README.md`. These rules apply:
 
-If code has grown, split or simplify it; do not raise its cap. If the growth is genuinely required, raise the cap by hand and add an exception with the reason and the issue. A reviewer must then decide whether to accept it.
+- Copy the folder of the repository's language. Keep the pinned tool versions.
+- Write the repository's own architecture rules. Do not copy the rules of another repository.
+- Fix the findings. Do not add a baseline that hides old code, and do not weaken a rule to make a check pass. The smell check is the one exception: it records a cap for each existing hotspot.
+- One check at a time, each in its own pull request, is permitted.
 
-If the check says the baseline was measured with other tools, this machine's skill measures differently from the one that wrote the baseline. Re-measure it with `bin/smells baseline` on a branch from the latest default branch, read the old and new numbers it prints, then move the candidate into place and commit it. A cap that grew in the re-measure needs an exception like any other loosening.
+## Run the checks
 
-## `.smells.json`
+- Run `make check` before you finish a change. Run `make bench-check` when you change a hot path.
+- When a check fails, fix the code. Each suppression needs a reason that stands alone.
+- If a tool is missing or a pin differs, install the pinned version. Do not skip the check.
 
-A project records its `languages` (`go`, `typescript`) and `files`: `include` contains git pathspecs such as `*.go`, `ui/*.ts` or `ui/**/*.tsx`, `exclude` contains path prefixes, and `tests` contains regular expressions. The first `baseline` run fills in the remaining fields:
+## Tune the checks
 
-- `budgets` contain the limits.
-- `caps` contain existing hotspots.
-- `tools` contains the measuring versions.
-
-## In a review
-
-Use the numbers to see what grew. Decide whether an exception is justified, whether the growth is in decision code or plumbing, and whether a split creates separate responsibilities or only moves lines from one place to another.
+- Tighten a limit when the code permits it: lower a smell cap after a refactor, and raise the coverage floor to the measured value, rounded down.
+- A rule that is too strict or too loose is a finding. Record the rule, an example and the reason where the repository keeps its config notes. Loosen the rule only after the owner's yes, in its own change, with the reason next to the rule.
+- Update a pinned tool version in its own change, and run `make check` on it.
