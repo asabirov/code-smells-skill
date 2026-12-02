@@ -1,6 +1,6 @@
 ## Config notes: TypeScript test drive
 
-This comment lists each config file and each rule that the agents found too strict or too loose, with the reason. asabirov/personal#258 uses it for the templates of the other repos. Sources: the `Config notes` sections of PRs #8 to #12, the fix PR #14, and the review records on #13.
+This comment lists each config file and each rule that the agents found too strict or too loose, with the reason. Sources: the `Config notes` sections of PRs #8 to #12, the fix PR #14, and the review records on #13.
 
 ### Config files
 
