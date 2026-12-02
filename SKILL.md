@@ -7,7 +7,7 @@ metadata:
 
 # Strict checks
 
-The strict checks are automatic checks of a repository's code. `make check` runs all of them, and a failed check stops the merge. The skill folder holds the files:
+The strict checks are automatic checks of a repository's code. `make check` runs all of them except the speed gate, which `make bench-check` runs. A failed check stops the merge. The skill folder holds the files:
 
 - `templates/` has the passing configs for Go and TypeScript. `templates/README.md` lists the file of each check and the steps to apply them.
 - `bin/smells` is the shared scanner of the smell check. [references/smell-check.md](references/smell-check.md) gives its commands, its rules and `.smells.json`.
@@ -17,7 +17,7 @@ The strict checks are automatic checks of a repository's code. `make check` runs
 | Linters | A lint or type error, or a suppression with no reason. |
 | Architecture rules | An import that the repository's own rules forbid. |
 | Size and complexity (smell check) | A function, file or package that grew past its limit or its cap. |
-| Speed (`make bench-check`) | A benchmark more than 10% slower than the merge base, with p < 0.05. |
+| Speed (`make bench-check`, not part of `make check`) | A benchmark more than 10% slower than the merge base. The Go gate also needs p < 0.05. |
 | Dead code | Code that nothing reaches. |
 | Coverage | Test coverage below the floor that the repository records. |
 | Vulnerable dependencies | A dependency with a known vulnerability. |

@@ -1,4 +1,4 @@
-## Config notes for the templates (asabirov/personal#258)
+## Config notes for the Go template
 
 Coordinator run `run_32e0c356477b`. These notes cover integration PR #20, aspect PRs #12 to #19 and fix PRs #21 and #22.
 
