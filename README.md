@@ -63,10 +63,11 @@ Then ask your agent, for example: "Add a smell baseline to this repository and r
 | --- | --- |
 | Node.js 22.20 or newer, npm and Git | Installing the skill. Git also lets the check compare with the default branch. |
 | Go 1.26 or newer | Building the scanner on the first run. An older Go downloads the 1.26.5 toolchain. |
-| Bun | Measuring TypeScript, and running this repository's tests |
-| Network access, once | Fetching the Go modules and the TypeScript compiler on the first build |
+| Bun | Measuring TypeScript, running this repository's tests, and running its TypeScript lint (tsc, ESLint, Prettier) |
+| Network access, once | Fetching the Go modules, the TypeScript compiler, the TypeScript lint tools and the safety tools (osv-scanner, gitleaks) on the first build |
+| pipx | Running the workflow check, only when `.github/workflows` holds a workflow |
 
-The scanner compiles in gocognit v1.2.0 (Go complexity), dupl v1.0.0 (Go duplication) and golang.org/x/tools v0.23.0. It uses the TypeScript compiler 5.9.3.
+The scanner compiles in gocognit v1.2.0 (Go complexity), dupl v1.0.0 (Go duplication) and golang.org/x/tools v0.23.0. It uses the TypeScript compiler 5.9.3. Its own Go code is checked with golangci-lint v2.15.0, configured in `scanner/.golangci.yml`. Its own TypeScript code is checked with ESLint 10.16.0, typescript-eslint 8.74.0, eslint-plugin-eslint-comments 4.8.1 and Prettier 3.10.1, pinned in `scanner/typescript/package.json`. Its dependencies, secrets and workflows are checked with osv-scanner v2.7.1, gitleaks v8.30.1 and zizmor 1.33.1, pinned in the `Makefile`.
 
 ## Use
 
@@ -80,6 +81,7 @@ bin/smells check                           # fails if anything grew
 
 - The first run builds the scanner in `~/.cache/code-smells/<build>/`, where `<build>` is a hash of the scanner's source. Later runs work offline.
 - Bun starts in the skill's folder, so a project's `bunfig.toml` or `.env` never loads and cannot run code during a review.
+- The scanner finds the Go module by its `go.mod`: at the repository root normally, or next to the measured Go files when the module sits in a subdirectory. The import graph names each package by its directory below the repository root, so a subdirectory module's sources and targets use the same root.
 - The check compares the branch's `.smells.json` with the one on the default branch, which git records as `origin/HEAD`. If `origin/HEAD` is not set, the check fails and says to run `git remote set-head origin --auto`.
 - When a new skill version measures differently, `check` fails until the repository re-measures. `SKILL.md` gives the steps and the rule, and lists every command.
 
@@ -102,9 +104,16 @@ smell-check smell-report smell-baseline:
 
 ```sh
 make check
+make bench-check
 ```
 
-This runs the scanner's tests and a smoke test of `bin/smells` on a copy of a fixture project. It needs Go and Bun. [AGENTS.md](AGENTS.md) gives the time budget. Run it locally before you open a pull request. GitHub does not run it.
+This runs the architecture checks (`make arch`, go-arch-lint on the Go code, and `make ts-arch`, dependency-cruiser on `scanner/typescript`), the code quality checks (`make lint`: tsc, ESLint and Prettier on `scanner/typescript`; `make go-lint`: golangci-lint with `scanner/.golangci.yml`), the size and complexity check (`make smell-check`, this repository's own `bin/smells check` against the root `.smells.json`), the dead-code checks (`make deadcode-check` with `golang.org/x/tools/cmd/deadcode`, and `make ts-deadcode-check` with knip), the coverage checks (`make coverage-check` with go-test-coverage on the one `go test` run's profile, and `make ts-coverage-check` with `bun test --coverage` against the per-file floor in `scanner/typescript/bunfig.toml`), the scanner's tests (`make test`, one `go test -race -coverprofile` run that feeds `coverage-check`), a smoke test of `bin/smells` on a copy of a fixture project, the dependency check (`make vuln-check`, osv-scanner on the Go module and the bun lockfile), the secret check (`make secrets-check`, gitleaks on the git history and the working tree) and the workflow check (`make actions-check`, zizmor when `.github/workflows` holds a workflow). It needs Go and Bun. [AGENTS.md](AGENTS.md) gives the time budget. Run it locally before you open a pull request. GitHub does not run it.
+
+The root `.smells.json` measures this repository's own code: `scanner/*.go` and `scanner/typescript/ts-scan.ts`. `scanner/testdata/` holds the scanner's inputs and is excluded. `make smell-check` runs `bin/smells check` from this checkout, not from an installed skill copy.
+
+The lint tools, knip and dependency-cruiser are dev dependencies of `scanner/typescript/package.json`. `bin/smells` installs that package with `--production`, so a user's cache holds only the TypeScript compiler, not the dev tools. The coverage floors are the measured values rounded down: the Go total in `COVERAGE_FLOOR` in the Makefile, and the per-file TypeScript line coverage in `scanner/typescript/bunfig.toml`.
+
+`make bench-check` is the speed gate and is not part of `make check`. It runs `BenchmarkScan` on the merge base and on HEAD with `-benchtime=1s`, compares the two with benchstat, and fails when the scan is more than 10% slower with p < 0.05. Run it when you change the scanner's hot path.
 
 ## What is measured
 

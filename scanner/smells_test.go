@@ -142,6 +142,7 @@ func scanSources(t *testing.T, dir string, files map[string]string) (*Scan, erro
 	var paths []string
 	for name, src := range files {
 		p := filepath.Join(dir, name)
+		//nolint:gosec // fixture source files, not secrets
 		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -186,6 +187,49 @@ func TestUnparsableFileFails(t *testing.T) {
 	mustFail(t, map[string]string{"a.ts": "export function broken( {\n"}, "a.ts")
 }
 
+// TestScanGoModuleInSubdirectory measures Go files whose module sits below the
+// repository root, as this skill's own scanner/go.mod does. The scanner must find the
+// go.mod next to the files, not only at the root, and use its module path to record
+// local imports with the same path root as the source node.
+func TestScanGoModuleInSubdirectory(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if err := os.MkdirAll("sub", 0o750); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join("sub", "go.mod"), "module example.com/sub\n\ngo 1.26\n")
+	write(t, filepath.Join("sub", "a.go"), "package main\n\nimport \"example.com/sub/lib\"\n\nfunc F() { lib.G() }\n")
+	s := newScan()
+	rules := defaultBaseline().Files
+	if err := rules.compile(); err != nil {
+		t.Fatal(err)
+	}
+	graph := map[string]map[string]bool{}
+	if err := scanGo(s, &rules, []string{"sub/a.go"}, graph); err != nil {
+		t.Fatalf("scanGo with a subdirectory go.mod: %v", err)
+	}
+	if !graph["sub"]["sub/lib"] {
+		t.Fatalf("the local import of example.com/sub/lib was not recorded with its module directory: %v", graph)
+	}
+}
+
+// TestScanGoWithoutModuleFails names the file whose go.mod cannot be found, so a
+// repository that lists go but has no go.mod fails with a clear error.
+func TestScanGoWithoutModuleFails(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	write(t, "a.go", "package main\n\nfunc F() {}\n")
+	s := newScan()
+	rules := defaultBaseline().Files
+	if err := rules.compile(); err != nil {
+		t.Fatal(err)
+	}
+	err := scanGo(s, &rules, []string{"a.go"}, map[string]map[string]bool{})
+	if err == nil || !strings.Contains(err.Error(), "found no go.mod for a.go") {
+		t.Fatalf("scanGo without a go.mod: %v", err)
+	}
+}
+
 // repeat builds a function body of n copies of a statement.
 func repeat(stmt string, n int) string {
 	return strings.Repeat("\t"+stmt+"\n", n)
@@ -197,12 +241,16 @@ func TestNewDuplicateGroupFails(t *testing.T) {
 	cases := []struct {
 		name, ext, old, new string
 	}{
-		{"go", ".go",
+		{
+			"go", ".go",
 			"package a\n\nfunc F(x int) {\n" + repeat("x = x + 1", 40) + "}\n",
-			"package a\n\nfunc F() {\n" + repeat("report(nil)", 30) + "}\n"},
-		{"ts", ".ts",
+			"package a\n\nfunc F() {\n" + repeat("report(nil)", 30) + "}\n",
+		},
+		{
+			"ts", ".ts",
 			"export function f(x: number) {\n" + repeat("x = x + 1;", 40) + "}\n",
-			"export function f() {\n" + repeat("report(null);", 30) + "}\n"},
+			"export function f() {\n" + repeat("report(null);", 30) + "}\n",
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

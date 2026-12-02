@@ -24,13 +24,14 @@ func scanGo(s *Scan, r *Rules, paths []string, graph map[string]map[string]bool)
 	if len(paths) == 0 {
 		return fmt.Errorf("found no Go files to measure, but %s lists go; check files.include and files.exclude", baselinePath)
 	}
-	module, err := modulePath()
+	module, moduleDir, err := modulePath(paths)
 	if err != nil {
 		return err
 	}
 	sources := map[string][]byte{}
 	functions := 0
 	for _, p := range paths {
+		//nolint:gosec // p is a tracked repository file listed by git ls-files, the scanner's input
 		src, err := os.ReadFile(p)
 		if err != nil {
 			return err
@@ -45,7 +46,7 @@ func scanGo(s *Scan, r *Rules, paths []string, graph map[string]map[string]bool)
 		s.set(scope, fileLines, p, physicalLines(src))
 		functions += goFunctions(s, scope, p, codeLines(src), fset, f)
 		if scope == production {
-			goImports(graph, p, f, module)
+			goImports(graph, p, f, module, moduleDir)
 		}
 	}
 	if functions == 0 {
@@ -123,21 +124,65 @@ func goName(fn *ast.FuncDecl) string {
 	}
 }
 
-func goImports(graph map[string]map[string]bool, p string, f *ast.File, module string) {
+func goImports(graph map[string]map[string]bool, p string, f *ast.File, module, moduleDir string) {
 	dir := path.Dir(p)
 	if graph[dir] == nil {
 		graph[dir] = map[string]bool{}
 	}
 	for _, imp := range f.Imports {
-		target, _ := strconv.Unquote(imp.Path.Value)
+		target, err := strconv.Unquote(imp.Path.Value)
+		if err != nil {
+			continue
+		}
 		if local, ok := strings.CutPrefix(target, module+"/"); ok {
-			graph[dir][local] = true
+			graph[dir][path.Join(moduleDir, local)] = true
 		}
 	}
 }
 
-func modulePath() (string, error) {
-	src, err := os.ReadFile("go.mod")
+// modulePath names the Go module that owns the measured files and its directory: the
+// directory that holds its go.mod, relative to the repository root. Most repositories
+// keep go.mod at the root; one whose module sits below the root, such as this skill's
+// scanner/go.mod, keeps it next to its files. A scan spans one module, so every file
+// must agree.
+func modulePath(paths []string) (module string, dir string, err error) {
+	if m, readErr := readModule("go.mod"); readErr == nil {
+		return m, "", nil
+	}
+	for _, p := range paths {
+		m, d, readErr := goModFor(p)
+		if readErr != nil {
+			return "", "", readErr
+		}
+		if module != "" && m != module {
+			return "", "", fmt.Errorf("the measured Go files span more than one module: %s and %s", module, m)
+		}
+		module, dir = m, d
+	}
+	return module, dir, nil
+}
+
+// goModFor walks up from p's directory to find the go.mod that owns p, and returns its
+// module path and its directory relative to the repository root.
+func goModFor(p string) (module string, dir string, err error) {
+	dir = path.Dir(p)
+	for {
+		name := path.Join(dir, "go.mod")
+		if m, readErr := readModule(name); readErr == nil {
+			return m, dir, nil
+		}
+		parent := path.Dir(dir)
+		if parent == dir {
+			return "", "", fmt.Errorf("found no go.mod for %s", p)
+		}
+		dir = parent
+	}
+}
+
+// readModule returns the module path that a go.mod declares.
+func readModule(name string) (string, error) {
+	//nolint:gosec // name is the root go.mod or one next to a measured file, never user input
+	src, err := os.ReadFile(name)
 	if err != nil {
 		return "", err
 	}
@@ -146,7 +191,7 @@ func modulePath() (string, error) {
 			return strings.TrimSpace(m), nil
 		}
 	}
-	return "", fmt.Errorf("go.mod does not name a module")
+	return "", fmt.Errorf("%s does not name a module", name)
 }
 
 // goDuplicates finds dupl's syntax clones of at least dupTokens tokens across all Go

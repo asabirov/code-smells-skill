@@ -103,12 +103,17 @@ func parseBaseline(src []byte, name string) (*Baseline, error) {
 	return &b, nil
 }
 
-func saveBaseline(path string, b *Baseline) error {
+func saveBaseline(path string, b *Baseline) (err error) {
+	//nolint:gosec // path is the fixed .smells.json or .smells.candidate.json name, never user input
 	f, err := os.Create(path)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() {
+		if cerr := f.Close(); err == nil && cerr != nil {
+			err = cerr
+		}
+	}()
 	return writeJSON(f, b)
 }
 
@@ -266,24 +271,13 @@ func runBaseline() error {
 	case !maps.Equal(b.Tools, s.Tools):
 		candidate.Tools = s.Tools
 		candidate.Caps = capsFor(b, s, false)
-		fmt.Printf("re-measured with %s; %s was measured with %s\n", formatMap(s.Tools), baselinePath, formatMap(b.Tools))
-		fmt.Printf("Against %s: ", baselinePath)
-		printChanges(os.Stdout, b, &candidate, s)
+		if err := reportRemeasure(b, s, &candidate); err != nil {
+			return err
+		}
 	default:
-		problems, notes := compare(b, s)
-		if len(problems) > 0 {
-			for _, p := range problems {
-				fmt.Fprintln(os.Stderr, "smell:", p)
-			}
-			return fmt.Errorf("did not write %s, because the code is over %s; fix the code, or raise the cap by hand with an exception", candidatePath, baselinePath)
-		}
-		candidate.Caps = capsFor(b, s, true)
-		if reflect.DeepEqual(b.Caps, candidate.Caps) && !b.legacy {
-			fmt.Println("nothing to change:", baselinePath, "already matches the code")
-			return nil
-		}
-		for _, n := range notes {
-			fmt.Println("note:", n)
+		done, err := lowerCaps(b, s, &candidate)
+		if err != nil || done {
+			return err
 		}
 	}
 	if err := saveBaseline(candidatePath, &candidate); err != nil {
@@ -291,6 +285,35 @@ func runBaseline() error {
 	}
 	fmt.Printf("wrote %s for %v in %v; review it, then run: mv %s %s\n", candidatePath, b.Languages, b.Files.Include, candidatePath, baselinePath)
 	return nil
+}
+
+// reportRemeasure prints the old and new numbers of a baseline re-measured with other
+// tools, as a new skill version does.
+func reportRemeasure(b *Baseline, s *Scan, candidate *Baseline) error {
+	fmt.Printf("re-measured with %s; %s was measured with %s\n", formatMap(s.Tools), baselinePath, formatMap(b.Tools))
+	fmt.Printf("Against %s: ", baselinePath)
+	return printChanges(os.Stdout, b, candidate, s)
+}
+
+// lowerCaps lowers the caps of a baseline whose tools still match. It returns done when
+// nothing can change, and the error when the code is over the baseline.
+func lowerCaps(b *Baseline, s *Scan, candidate *Baseline) (bool, error) {
+	problems, notes := compare(b, s)
+	if len(problems) > 0 {
+		for _, p := range problems {
+			fmt.Fprintln(os.Stderr, "smell:", p)
+		}
+		return false, fmt.Errorf("did not write %s, because the code is over %s; fix the code, or raise the cap by hand with an exception", candidatePath, baselinePath)
+	}
+	candidate.Caps = capsFor(b, s, true)
+	if reflect.DeepEqual(b.Caps, candidate.Caps) && !b.legacy {
+		fmt.Println("nothing to change:", baselinePath, "already matches the code")
+		return true, nil
+	}
+	for _, n := range notes {
+		fmt.Println("note:", n)
+	}
+	return false, nil
 }
 
 // defaultBranch names origin's default branch as git last fetched it, such as
@@ -313,9 +336,11 @@ func guard(b *Baseline, s *Scan, ref string) (old *Baseline, problems, notes []s
 	if ref == "" {
 		return nil, []string{noDefaultBranch + ", so the baseline cannot be compared with it"}, nil
 	}
+	//nolint:gosec // git rev-parse only reads metadata for a caller-supplied ref
 	if exec.Command("git", "rev-parse", "--verify", "--quiet", ref+"^{commit}").Run() != nil {
 		return nil, []string{ref + " is unknown here, so the baseline cannot be compared with it; run git fetch origin"}, nil
 	}
+	//nolint:gosec // git show only reads the baseline file committed at a caller-supplied ref
 	src, err := exec.Command("git", "show", ref+":"+baselinePath).Output()
 	if err != nil {
 		return nil, nil, []string{ref + " has no " + baselinePath + " yet, so only this branch's baseline is checked"}

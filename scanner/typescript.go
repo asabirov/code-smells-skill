@@ -23,13 +23,13 @@ type tsResult struct {
 	TypeScript string `json:"typescript"`
 	Files      []struct {
 		File      string   `json:"file"`
-		Lines     int      `json:"lines"`
 		Imports   []string `json:"imports"`
 		Functions []struct {
 			Name       string `json:"name"`
 			Lines      int    `json:"lines"`
 			Complexity int    `json:"complexity"`
 		} `json:"functions"`
+		Lines int `json:"lines"`
 	} `json:"files"`
 	Duplicates map[string]int `json:"duplicates"`
 	Groups     []struct {
@@ -50,7 +50,7 @@ func scanTS(s *Scan, r *Rules, paths []string, graph map[string]map[string]bool)
 	if err != nil {
 		return "", fmt.Errorf("bun is not on PATH, and measuring TypeScript needs it")
 	}
-	if _, err := os.Stat(filepath.Join(tsDir, "node_modules", "typescript", "package.json")); err != nil {
+	if _, err = os.Stat(filepath.Join(tsDir, "node_modules", "typescript", "package.json")); err != nil {
 		return "", fmt.Errorf("the TypeScript compiler is not installed in %s; install Bun, then run bin/smells again", tsDir)
 	}
 	root, err := os.Getwd()
@@ -59,7 +59,11 @@ func scanTS(s *Scan, r *Rules, paths []string, graph map[string]map[string]bool)
 	}
 	// Bun starts in tsDir, not in the project, so a bunfig.toml or .env there is never
 	// read: its preload could run the project's code while reviewing someone's branch.
-	input, _ := json.Marshal(paths)
+	input, err := json.Marshal(paths)
+	if err != nil {
+		return "", err
+	}
+	//nolint:gosec // bun runs the scanner's own ts-scan.ts with the project root as an argument
 	cmd := exec.Command(bun, filepath.Join(tsDir, "ts-scan.ts"), root)
 	cmd.Dir = tsDir
 	cmd.Stdin = bytes.NewReader(input)

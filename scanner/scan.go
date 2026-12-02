@@ -41,8 +41,13 @@ var definitions = hashMeasuringCode()
 func hashMeasuringCode() string {
 	h := sha256.New()
 	for _, name := range []string{"scan.go", "files.go", "golang.go", "typescript.go", "typescript/ts-scan.ts"} {
-		src, _ := measuringCode.ReadFile(name)
-		fmt.Fprintf(h, "%s %d\n", name, len(src))
+		src, err := measuringCode.ReadFile(name)
+		if err != nil {
+			panic("embedded measuring code is missing: " + err.Error())
+		}
+		if _, err := fmt.Fprintf(h, "%s %d\n", name, len(src)); err != nil {
+			panic("hashing the embedded measuring code failed: " + err.Error())
+		}
 		h.Write(src)
 	}
 	return hex.EncodeToString(h.Sum(nil))[:16]

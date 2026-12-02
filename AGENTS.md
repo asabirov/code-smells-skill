@@ -12,8 +12,26 @@ The whole-suite budget is 90 seconds, including the smoke test and its fresh bui
 Each full run lists up to ten slowest tests and files. This report never changes the test result.
 File times sum top-level test durations, including their subtests once. They exclude build time and smoke-test time.
 
-This runs the scanner's tests (`make test`, which needs Go and Bun) and a smoke
-test of `bin/smells` on a copy of the fixture project (`make smoke`).
+This runs the architecture checks (`make arch`, go-arch-lint on the Go code, and
+`make ts-arch`, dependency-cruiser on `scanner/typescript`), the code quality
+checks (`make lint`: tsc, ESLint and Prettier on `scanner/typescript`; `make
+go-lint`: golangci-lint with `scanner/.golangci.yml`), the size and complexity
+check (`make smell-check`, this repository's own `bin/smells check` against the
+root `.smells.json`), the dead-code checks (`make deadcode-check` with
+`golang.org/x/tools/cmd/deadcode`, and `make ts-deadcode-check` with knip), the
+coverage checks (`make coverage-check` with go-test-coverage on the one `go
+test` run's profile, and `make ts-coverage-check` with `bun test --coverage`
+against the per-file floor in `scanner/typescript/bunfig.toml`), the scanner's
+tests (`make test`, one `go test -race -coverprofile` run that feeds
+`coverage-check`, which needs Go and Bun), a smoke test of `bin/smells` on a
+copy of the fixture project (`make smoke`), the dependency check (`make
+vuln-check`, osv-scanner), the secret check (`make secrets-check`, gitleaks)
+and the workflow check (`make actions-check`, zizmor when the repo has a
+workflow).
+
+`make bench-check` is the speed gate and is not part of `make check`. It runs
+the scan benchmark on the merge base and on HEAD and fails on a slowdown over
+10% at p < 0.05. Run it when you change the scanner's hot path.
 
 ## Test the function, not the process
 

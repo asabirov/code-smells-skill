@@ -1,0 +1,7 @@
+[test]
+# The whole suite runs in about 0.35 s; 2000 ms per test is over 5 times the slowest test.
+timeout = 2000
+# Coverage floor, measured on this code: ts-scan.ts has 88.31% line coverage.
+# bun's coverageThreshold is a per-file floor in the 0..1 range, so the floor is
+# the whole percent that file meets.
+coverageThreshold = 0.88
