@@ -17,7 +17,7 @@ GO_TEST_COVERAGE_VERSION := v2.23.1
 # The Go coverage floor is the measured total rounded down: 78.8% of statements.
 COVERAGE_FLOOR := 78
 
-check: arch lint go-lint smell-check test ts-arch ts-deadcode-check ts-coverage-check deadcode-check coverage-check smoke vuln-check secrets-check actions-check
+check: arch lint go-lint smell-check test ts-arch ts-deadcode-check ts-coverage-check deadcode-check coverage-check smoke vuln-check secrets-check actions-check templates-bench-test templates-go-check
 
 # The speed gate: run the scan benchmark on the merge base and HEAD and fail
 # when it is more than 10% slower with p < 0.05. It is not part of check.
@@ -118,14 +118,16 @@ secrets-check:
 
 # GitHub Actions: zizmor finds template injection and unpinned actions. The
 # pedantic mode reports the low-confidence findings, and no-ignores stops a
-# suppression from hiding them. This repo has no workflows on purpose (#28),
-# so the target passes with a message when the folder is empty or missing.
+# suppression from hiding them. It reads this repository's workflows and the
+# workflow templates in templates/, because those templates are copied into
+# other repositories and must stay safe.
 actions-check:
-	@if [ ! -d .github/workflows ] || [ -z "$$(find .github/workflows -type f \( -name '*.yml' -o -name '*.yaml' \))" ]; then \
-		echo "actions-check: no workflow files in .github/workflows"; \
+	@command -v pipx >/dev/null 2>&1 || { echo "pipx is not installed, so the workflow check cannot run. Install pipx first." >&2; exit 1; }; \
+	files="$$(find .github/workflows templates/*/.github/workflows -type f \( -name '*.yml' -o -name '*.yaml' \) 2>/dev/null)"; \
+	if [ -z "$$files" ]; then \
+		echo "actions-check: no workflow files"; \
 	else \
-		command -v pipx >/dev/null 2>&1 || { echo "pipx is not installed, so the workflow check cannot run. Install pipx first." >&2; exit 1; }; \
-		pipx run --spec "zizmor==$(ZIZMOR_VERSION)" zizmor --pedantic --no-ignores .github/workflows; \
+		pipx run --spec "zizmor==$(ZIZMOR_VERSION)" zizmor --pedantic --no-ignores $$files; \
 	fi
 
 smoke:
@@ -138,4 +140,16 @@ smoke:
 	git update-ref refs/remotes/origin/main HEAD && git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main && \
 	"$(CURDIR)/bin/smells" check
 
-.PHONY: check arch lint go-lint smell-check install-ts bench-check test ts-arch ts-deadcode-check ts-coverage-check deadcode-check coverage-check smoke vuln-check secrets-check actions-check
+# The Go template's speed-gate self-test. It proves that the copied bench-check.sh,
+# benchcheck-lib.sh and bench-check-test.sh work, and it warms benchstat into the Go
+# module cache for templates-go-check.
+templates-bench-test:
+	bash templates/go/scripts/bench-check-test.sh
+
+# The Go template on a real project: copy templates/go/ over a small fixture module
+# and run the template targets that need no network beyond the Go module cache.
+# scripts/template-go-check.sh names the targets it leaves out and why.
+templates-go-check:
+	bash scripts/template-go-check.sh
+
+.PHONY: check arch lint go-lint smell-check install-ts bench-check test ts-arch ts-deadcode-check ts-coverage-check deadcode-check coverage-check smoke vuln-check secrets-check actions-check templates-bench-test templates-go-check

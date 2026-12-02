@@ -1,0 +1,61 @@
+{
+  "tools": {
+    "definitions": "cac72f2a9070eb83",
+    "dupl": "v1.0.0",
+    "gocognit": "v1.2.0"
+  },
+  "languages": [
+    "go"
+  ],
+  "files": {
+    "include": [
+      "*.go"
+    ],
+    "exclude": [
+      "vendor/",
+      "node_modules/"
+    ],
+    "tests": [
+      "_test\\.go$",
+      "\\.test\\.ts$",
+      "\\.spec\\.ts$"
+    ]
+  },
+  "budgets": {
+    "production": {
+      "complexity": 15,
+      "cycles": 0,
+      "duplicate_groups": 0,
+      "duplicate_lines": 0,
+      "fan_out": 8,
+      "file_lines": 500,
+      "function_lines": 80
+    },
+    "tests": {
+      "complexity": 15,
+      "duplicate_groups": 0,
+      "duplicate_lines": 0,
+      "file_lines": 500,
+      "function_lines": 80
+    }
+  },
+  "caps": {
+    "production": {
+      "complexity": {},
+      "cycles": {},
+      "duplicate_groups": {},
+      "duplicate_lines": {},
+      "fan_out": {},
+      "file_lines": {},
+      "function_lines": {}
+    },
+    "tests": {
+      "complexity": {},
+      "duplicate_groups": {},
+      "duplicate_lines": {},
+      "file_lines": {},
+      "function_lines": {}
+    }
+  },
+  "exceptions": []
+}

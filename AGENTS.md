@@ -26,8 +26,19 @@ tests (`make test`, one `go test -race -coverprofile` run that feeds
 `coverage-check`, which needs Go and Bun), a smoke test of `bin/smells` on a
 copy of the fixture project (`make smoke`), the dependency check (`make
 vuln-check`, osv-scanner), the secret check (`make secrets-check`, gitleaks)
-and the workflow check (`make actions-check`, zizmor when the repo has a
-workflow).
+and the workflow check (`make actions-check`, zizmor). The two template checks
+run last: `make templates-bench-test` runs the Go template's speed-gate
+self-test, and `make templates-go-check` copies `templates/go/` over a small Go
+fixture and runs the template targets that need no network beyond the Go module
+cache.
+
+`templates/` holds the Go and TypeScript strict-check templates. They are files
+to copy into other repositories, not code of this repository, so the smell
+check, the linters, the dead-code checks and the coverage checks exclude them
+(`.smells.json` excludes `templates/`; the other checks run inside `scanner/`).
+The secret check and the workflow check still read them: gitleaks scans the
+whole tree, and `actions-check` runs zizmor on `templates/*/.github/workflows`
+too.
 
 `make bench-check` is the speed gate and is not part of `make check`. It runs
 the scan benchmark on the merge base and on HEAD and fails on a slowdown over
