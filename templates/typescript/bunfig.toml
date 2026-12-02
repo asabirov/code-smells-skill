@@ -1,0 +1,7 @@
+[test]
+# Whole suite runs in about 0.15 s; 2000 ms per test is over 10 times the slowest test.
+timeout = 2000
+# Coverage floor, measured on this code: server.ts has the lowest line
+# coverage at 83.33%. bun's coverageThreshold is a per-file floor in the
+# 0..1 range, so the floor is the whole percent that file meets.
+coverageThreshold = 0.83
