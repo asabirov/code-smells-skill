@@ -9,6 +9,8 @@ GO_ARCH_LINT_VERSION := v1.19.3
 BENCHSTAT_VERSION := v0.0.0-20261117185222-4febdb082b2c
 # Tool versions for the safety gates, pinned the same way.
 OSV_SCANNER_VERSION := v2.7.1
+# Extra OSV Scanner flags. Keep this empty for normal online runs.
+OSV_SCANNER_ARGS ?=
 GITLEAKS_VERSION := v8.30.1
 ZIZMOR_VERSION := 1.33.1
 # Tool versions for the dead-code and coverage gates, pinned the same way.
@@ -107,7 +109,7 @@ coverage-check: test
 # bun.lock). Both live in subdirectories, not at the root, so --recursive finds
 # them.
 vuln-check:
-	go run github.com/google/osv-scanner/v2/cmd/osv-scanner@$(OSV_SCANNER_VERSION) scan --recursive .
+	go run github.com/google/osv-scanner/v2/cmd/osv-scanner@$(OSV_SCANNER_VERSION) scan $(OSV_SCANNER_ARGS) --recursive .
 
 # gitleaks scans the git history and the working tree. The `git` command scans
 # every commit; the `dir` command scans files that are not in any commit. Both
