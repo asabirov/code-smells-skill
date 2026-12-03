@@ -26,5 +26,5 @@ This comment lists each config file and each rule that the agents found too stri
 - osv-scanner v2.7.1 needs Go 1.27.3 or later. CI uses Go 1.27.4.
 - `go run ...@version` for osv-scanner and gitleaks compiles on each CI run and is slow. A pinned release binary with a checksum is faster.
 - zizmor `--pedantic` asks for a job `name`. If a branch rule requires a status check, the job name must equal that check name. Here it stays `tests`. While the job had the name "Run the checks", GitHub refused PR #13 (#15).
-- Pinned versions: ESLint 10.16.0, typescript-eslint 8.74.0, eslint-plugin-eslint-comments 4.8.1, Prettier 3.10.1, vitest 5.1.2, knip 6.49.0, osv-scanner v2.7.1, gitleaks v8.30.1, zizmor 1.33.1, strict-checks v0.4.0.
+- Pinned versions: ESLint 10.16.0, typescript-eslint 8.74.0, eslint-plugin-eslint-comments 4.8.1, Prettier 3.10.1, vitest 5.1.2, knip 6.50.0, osv-scanner v2.7.1, gitleaks v8.30.1, zizmor 1.33.1, strict-checks v0.4.0.
 

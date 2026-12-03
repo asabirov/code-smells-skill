@@ -1,5 +1,5 @@
 {
-  "$schema": "https://unpkg.com/knip@6.49.0/schema.json",
+  "$schema": "https://unpkg.com/knip@6.50.0/schema.json",
   // knip reads only JavaScript and TypeScript; it cannot see the Go scanner or
   // the Makefile. Each entry below is a file that only those two places use, so
   // knip would report it as unused without this config.
