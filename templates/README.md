@@ -55,7 +55,7 @@ These files are the passing configs of two test drives, one Go repo and one Type
        "@eslint/js": "10.0.1",
        "dependency-cruiser": "16.10.4",
        "eslint": "10.16.0",
-       "knip": "6.49.0",
+       "knip": "6.50.0",
        "prettier": "3.10.1",
        "typescript": "5.9.3",
        "typescript-eslint": "8.74.0",
