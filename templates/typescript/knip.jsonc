@@ -1,5 +1,5 @@
 {
-  "$schema": "https://unpkg.com/knip@6.49.0/schema.json",
+  "$schema": "https://unpkg.com/knip@6.50.0/schema.json",
   // The Makefile runs these, but knip does not read Makefiles, so they look
   // unused to it. bench-check.ts is an entry of `make bench-check`; prettier
   // runs in `make check`.
